@@ -1,8 +1,9 @@
 import json
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -36,16 +37,32 @@ class TtsRequest(BaseModel):
     pace: float = 1.0
 
 
+def _ist_today() -> date:
+    return datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
+
+
 def _bump_progress(db: Session, user_id: str, target_lang: str) -> None:
     """Add one practice turn to today's ProgressStat row, creating it if needed."""
+    today = _ist_today()
     row = db.scalars(
         select(ProgressStat).where(
             ProgressStat.client_id == user_id,
-            ProgressStat.practice_date == date.today(),
+            ProgressStat.practice_date == today,
         )
     ).first()
     if row is None:
-        row = ProgressStat(client_id=user_id, turns_count=0, languages_json="{}")
+        yesterday = db.scalars(
+            select(ProgressStat).where(
+                ProgressStat.client_id == user_id,
+                ProgressStat.practice_date == today - timedelta(days=1),
+            )
+        ).first()
+        row = ProgressStat(
+            client_id=user_id,
+            turns_count=0,
+            languages_json="{}",
+            streak_days=yesterday.streak_days + 1 if yesterday else 1,
+        )
         db.add(row)
     row.turns_count += 1
     try:
@@ -192,13 +209,13 @@ async def practice_tts(body: TtsRequest):
 
 
 @router.post("/stt")
-async def practice_stt(file: UploadFile = File(...)):
+async def practice_stt(file: UploadFile = File(...), language_code: str = Form("hi-IN")):
     """Transcribe an uploaded audio file with the saaras REST endpoint."""
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="empty audio upload")
     try:
-        result = await stt_service.transcribe_rest(audio)
+        result = await stt_service.transcribe_rest(audio, language_code=language_code)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"stt failed: {exc}")
     transcripts = result.get("transcripts") or []

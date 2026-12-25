@@ -18,6 +18,24 @@ Supporting services:
 
 Roleplay characters and their voices are defined in `backend/app/data/roles.yaml`.
 
+## Languages
+
+Aural supports 11 languages:
+
+| Language | Code |
+| --- | --- |
+| Hindi | `hi-IN` |
+| English | `en-IN` |
+| Bengali | `bn-IN` |
+| Gujarati | `gu-IN` |
+| Kannada | `kn-IN` |
+| Malayalam | `ml-IN` |
+| Marathi | `mr-IN` |
+| Odia | `od-IN` |
+| Punjabi | `pa-IN` |
+| Tamil | `ta-IN` |
+| Telugu | `te-IN` |
+
 ## Environment variables
 
 | Variable | Purpose |

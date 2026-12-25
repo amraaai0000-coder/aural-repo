@@ -5,8 +5,8 @@ import httpx
 from app.config import settings
 from app.services import chunker
 
-_EMOTION_TAGS = re.compile(r"</?(?:happy|sad|angry|excited|neutral|whisper|shout|laughing|serious|friendly)>")
-_SOUND_TAGS = re.compile(r"\[[A-Z]{2,}\]")
+_EMOTION_TAGS = re.compile(r"</?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>")
+_SOUND_TAGS = re.compile(r"\[(?:LAUGH|CRY|SIGH|COUGH)\]")
 
 
 def strip_tags(text: str) -> str:

@@ -1,7 +1,8 @@
 import json
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException
@@ -62,16 +63,32 @@ def _recent_history(db: Session, session_id: str, limit: int = 12) -> list[dict]
     return history
 
 
+def _ist_today() -> date:
+    return datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
+
+
 def _bump_roleplay(db: Session, user_id: str, target_lang: str) -> None:
     """Track one roleplay turn in today's progress row."""
+    today = _ist_today()
     row = db.scalars(
         select(ProgressStat).where(
             ProgressStat.client_id == user_id,
-            ProgressStat.practice_date == date.today(),
+            ProgressStat.practice_date == today,
         )
     ).first()
     if row is None:
-        row = ProgressStat(client_id=user_id, turns_count=0, languages_json="{}")
+        yesterday = db.scalars(
+            select(ProgressStat).where(
+                ProgressStat.client_id == user_id,
+                ProgressStat.practice_date == today - timedelta(days=1),
+            )
+        ).first()
+        row = ProgressStat(
+            client_id=user_id,
+            turns_count=0,
+            languages_json="{}",
+            streak_days=yesterday.streak_days + 1 if yesterday else 1,
+        )
         db.add(row)
     try:
         langs = json.loads(row.languages_json) if row.languages_json else {}

@@ -7,16 +7,13 @@ from app.config import settings
 
 STT_REST_URL = "https://api.sarvam.ai/speech-to-text"
 
-# Realtime STT socket. Odia is or-IN here even though every other Sarvam
-# endpoint uses od-IN, so map it on the way in.
+# Realtime STT socket.
 STT_WS_URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws"
-_ODIA_ALIASES = {"od-IN": "or-IN"}
 
 
 def realtime_ws_url(language_code: str, model: str | None = None) -> tuple[str, dict]:
     """Build the saaras:v4 streaming socket URL and headers."""
-    lang = _ODIA_ALIASES.get(language_code, language_code)
-    params = {"language_code": lang, "model": model or settings.stt_model}
+    params = {"language_code": language_code, "model": model or settings.stt_model}
     query = "&".join(f"{k}={v}" for k, v in params.items())
     url = f"{STT_WS_URL}?{query}"
     headers = {"api-subscription-key": settings.sarvam_api_key}

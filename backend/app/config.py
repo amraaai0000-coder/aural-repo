@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     tts_rest_url: str = "https://api.sarvam.ai/text-to-speech"
     tts_model: str = "bulbul:v4-flash"
     tts_fallback_model: str = "bulbul:v4-flash"
-    tts_speaker: str = "nachiket_en_ads"
+    tts_speaker: str = "shubh_hi_ads"
 
     silence_ms: int = 600
     max_tts_chars: int = 490
