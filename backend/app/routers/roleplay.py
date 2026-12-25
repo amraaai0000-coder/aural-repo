@@ -85,6 +85,7 @@ def _bump_roleplay(db: Session, user_id: str, target_lang: str) -> None:
         ).first()
         row = ProgressStat(
             client_id=user_id,
+            practice_date=today,
             turns_count=0,
             languages_json="{}",
             streak_days=yesterday.streak_days + 1 if yesterday else 1,
