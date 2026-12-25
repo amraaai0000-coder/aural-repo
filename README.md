@@ -1,6 +1,6 @@
 # Aural
 
-> **Note:** This backend is deployed on Render's free tier. Render puts a free service to sleep after a period of no traffic, so the first request can take up to about a minute to wake it up. Please give it that time before assuming something is wrong.
+> **Note:** This backend is deployed on Render's free tier at https://aural-url.onrender.com. Render puts a free service to sleep after a period of no traffic, so the first request can take up to about a minute to wake it up. Please give it that time before assuming something is wrong.
 
 Aural is a voice-first backend for learning Indian languages by speaking. Learners get guided phrase practice with instant feedback, and can hold spoken conversations with ten roleplay characters such as a job interviewer, a shopkeeper, an auto driver, and close friends. All speech and language work runs on Sarvam AI APIs.
 
