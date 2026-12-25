@@ -40,7 +40,7 @@ The API serves at `http://127.0.0.1:8000` with interactive docs at `/docs`. Endp
 
 ## Deploying to Render
 
-`backend/render.yaml` is a Render blueprint. Create a service from it, set `SARVAM_API_KEY` and `DATABASE_URL` (point it at a Render PostgreSQL instance), and Render builds and starts the app. A `/health` endpoint is configured for uptime checks.
+`render.yaml` is a Render blueprint. Create a service from it, set `SARVAM_API_KEY` and `DATABASE_URL` (point it at a Render PostgreSQL instance), and Render builds and starts the app. A `/health` endpoint is configured for uptime checks.
 
 ## Project layout
 

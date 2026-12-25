@@ -1,6 +1,7 @@
 services:
   - type: web
     runtime: python
+    rootDir: backend
     name: aural-backend
     plan: free
     region: singapore
