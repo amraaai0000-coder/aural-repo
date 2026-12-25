@@ -1,0 +1,83 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import ChatSession
+
+router = APIRouter(prefix="/api/history", tags=["history"])
+
+
+@router.get("/sessions")
+def list_sessions(
+    user_id: str = Query(default="demo-user"),
+    mode: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """List chat sessions, newest first, filterable by user and mode."""
+    stmt = select(ChatSession).where(ChatSession.client_id == user_id)
+    if mode:
+        stmt = stmt.where(ChatSession.mode == mode)
+    stmt = stmt.order_by(ChatSession.updated_at.desc()).limit(limit)
+    sessions = db.scalars(stmt).all()
+    return {
+        "sessions": [
+            {
+                "id": s.id,
+                "mode": s.mode,
+                "role_id": s.role_id,
+                "voice_id": s.voice_id,
+                "native_lang": s.native_lang,
+                "target_lang": s.target_lang,
+                "title": s.title,
+                "created_at": s.created_at,
+                "updated_at": s.updated_at,
+                "message_count": len(s.messages),
+            }
+            for s in sessions
+        ]
+    }
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str, db: Session = Depends(get_db)):
+    """Return one session with its messages in chronological order."""
+    session = db.get(ChatSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    messages = sorted(session.messages, key=lambda m: (m.created_at, m.id))
+    return {
+        "id": session.id,
+        "mode": session.mode,
+        "role_id": session.role_id,
+        "voice_id": session.voice_id,
+        "native_lang": session.native_lang,
+        "target_lang": session.target_lang,
+        "title": session.title,
+        "created_at": session.created_at,
+        "updated_at": session.updated_at,
+        "messages": [
+            {
+                "id": m.id,
+                "sender": m.sender,
+                "narration_text": m.narration_text,
+                "target_text": m.target_text,
+                "target_en": m.target_en,
+                "verdict": m.verdict,
+                "created_at": m.created_at,
+            }
+            for m in messages
+        ],
+    }
+
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: str, db: Session = Depends(get_db)):
+    """Delete a session and, by cascade, all of its messages."""
+    session = db.get(ChatSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    db.delete(session)
+    db.commit()
+    return {"deleted": session_id}

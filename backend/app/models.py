@@ -1,0 +1,55 @@
+from datetime import date, datetime, timezone
+
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, Integer
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(64), index=True, default="demo-user")
+    mode: Mapped[str] = mapped_column(String(16))  # practice | roleplay
+    role_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voice_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    native_lang: Mapped[str] = mapped_column(String(8), default="en-IN")
+    target_lang: Mapped[str] = mapped_column(String(8), default="hi-IN")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    messages: Mapped[list["ChatMessage"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[str] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id", ondelete="CASCADE"), index=True)
+    sender: Mapped[str] = mapped_column(String(16))  # user | assistant
+    narration_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # correct | close | wrong | other
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    session: Mapped[ChatSession] = relationship(back_populates="messages")
+
+
+class ProgressStat(Base):
+    __tablename__ = "progress_stats"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(64), index=True, default="demo-user")
+    practice_date: Mapped[date] = mapped_column(Date, default=date.today)
+    turns_count: Mapped[int] = mapped_column(Integer, default=0)
+    languages_json: Mapped[str] = mapped_column(String(500), default="{}")
+    streak_days: Mapped[int] = mapped_column(Integer, default=0)

@@ -1,0 +1,44 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def normalize_database_url(url: str) -> str:
+    """Fix URLs that Render and Layerbase hand out.
+
+    postgres:// is not accepted by SQLAlchemy; both render and layerbase
+    still emit it. Also swap plain postgresql:// to the psycopg2 driver
+    so the engine and requirements stay consistent.
+    """
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return url
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    sarvam_api_key: str = ""
+    database_url: str = "sqlite:///./aural.db"
+
+    stt_model: str = "saaras:v4"
+    prism_url: str = "https://api.sarvam.ai/v2/systemone"
+    prism_model: str = "sarvam-prism"
+    llm_base_url: str = "https://api.sarvam.ai/v1"
+    llm_model: str = "sarvam-105b-conversations"
+    translate_url: str = "https://api.sarvam.ai/translate"
+    translate_model: str = "sarvam-translate:v1"
+    tts_stream_url: str = "https://api.sarvam.ai/text-to-speech/stream"
+    tts_rest_url: str = "https://api.sarvam.ai/text-to-speech"
+    tts_model: str = "bulbul:v4-flash"
+    tts_fallback_model: str = "bulbul:v4-flash"
+    tts_speaker: str = "nachiket_en_ads"
+
+    silence_ms: int = 600
+    max_tts_chars: int = 490
+    cors_origins: str = "*"
+
+
+settings = Settings()

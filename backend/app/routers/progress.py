@@ -1,0 +1,63 @@
+import json
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import ChatMessage, ChatSession, ProgressStat
+
+router = APIRouter(prefix="/api/progress", tags=["progress"])
+
+
+@router.get("")
+def get_progress(
+    user_id: str = Query(default="demo-user"),
+    target_lang: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Practice totals and per-language breakdown for one user.
+
+    Counts chat sessions by target language and sums the saved per-day
+    stats rows; the per-language map covers both practice and roleplay.
+    """
+    stmt = (
+        select(ChatSession.target_lang, func.count(ChatSession.id))
+        .where(ChatSession.client_id == user_id)
+        .group_by(ChatSession.target_lang)
+    )
+    if target_lang:
+        stmt = stmt.where(ChatSession.target_lang == target_lang)
+    by_lang = {lang: count for lang, count in db.execute(stmt).all()}
+
+    stat_rows = db.scalars(
+        select(ProgressStat)
+        .where(ProgressStat.client_id == user_id)
+        .order_by(ProgressStat.practice_date.desc())
+        .limit(200)
+    ).all()
+
+    langs_json: dict[str, int] = {}
+    for row in stat_rows:
+        try:
+            day_langs = json.loads(row.languages_json) if row.languages_json else {}
+        except json.JSONDecodeError:
+            day_langs = {}
+        if not isinstance(day_langs, dict):
+            day_langs = {}
+        for lang, count in day_langs.items():
+            langs_json[lang] = langs_json.get(lang, 0) + int(count)
+
+    if target_lang:
+        langs_json = {target_lang: langs_json.get(target_lang, 0)}
+
+    total_turns = sum(langs_json.values())
+    streak = max((row.streak_days for row in stat_rows), default=0)
+    return {
+        "user_id": user_id,
+        "total_turns": total_turns,
+        "total_sessions": sum(by_lang.values()),
+        "per_language": by_lang,
+        "practice_turns": langs_json,
+        "streak_days": streak,
+    }
