@@ -64,12 +64,15 @@ async def generate_practice_turn(
     target_lang: str,
     history: list[dict] | None = None,
     level_note: str = "",
+    verdict: str = "",
 ) -> dict:
     """One practice turn. Returns narration (already in native_lang, never to
     be passed through translate) and the English source phrase, which the
     caller translates into target_lang with sarvam-translate:v1."""
     prompt = (
         f"The learner is practicing {target_lang} and speaks {native_lang}. "
+        f"The learner's attempt was graded: {verdict}. If it is wrong or close, "
+        f"give one short corrective hint instead of praise. "
         f"Give the next phrase to practice in English in target_phrase_en. "
         f"Keep phrases short, everyday, and natural. {level_note}".strip()
     )
@@ -83,9 +86,11 @@ async def generate_practice_turn(
 
 
 ROLEPLAY_STYLE = (
-    "Stay in character. Reply in {target_lang} only, one or two short spoken "
-    "sentences. Emotion tags like <happy>, <sad>, <whisper> and sound tags like "
-    "[LAUGH], [SIGH] are allowed. Never switch languages and never break the scene."
+    "Stay in character. Reply ONLY in the target language code {target_lang}, "
+    "never in {native_lang} and never in Hindi unless {target_lang} is Hindi, "
+    "one or two short spoken sentences. Emotion tags like <happy>, <sad>, "
+    "<whisper> and sound tags like [LAUGH], [SIGH] are allowed. Never switch "
+    "languages and never break the scene."
 )
 
 

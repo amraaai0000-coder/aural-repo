@@ -119,6 +119,7 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
         practice = await chat_service.generate_practice_turn(
             native_lang=body.native_lang,
             target_lang=body.target_lang,
+            verdict=verdict["verdict"],
         )
     except HTTPException:
         raise
