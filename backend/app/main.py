@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.db import init_db
-from app.routers import auth, history, practice, progress, roleplay, voices
+from app.routers import auth, history, languages, practice, progress, roleplay, voices
 
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(languages.router)
 app.include_router(practice.router)
 app.include_router(roleplay.router)
 app.include_router(history.router)

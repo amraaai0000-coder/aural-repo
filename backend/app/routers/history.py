@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -7,6 +8,10 @@ from app.models import ChatSession, User
 from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/history", tags=["history"])
+
+
+class RenameSessionRequest(BaseModel):
+    title: str
 
 
 @router.get("/sessions")
@@ -75,6 +80,26 @@ def get_session(
             for m in messages
         ],
     }
+
+
+@router.patch("/sessions/{session_id}")
+def rename_session(
+    session_id: str,
+    payload: RenameSessionRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Rename a session belonging to the current user."""
+    session = db.get(ChatSession, session_id)
+    if session is None or session.client_id != str(current_user.id):
+        raise HTTPException(status_code=404, detail="session not found")
+    title = payload.title.strip()
+    if not title or len(title) > 200:
+        raise HTTPException(status_code=400, detail="title must be between 1 and 200 characters")
+    session.title = title
+    db.commit()
+    db.refresh(session)
+    return {"id": session.id, "title": session.title}
 
 
 @router.delete("/sessions/{session_id}")

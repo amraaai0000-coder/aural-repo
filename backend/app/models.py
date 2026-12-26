@@ -66,6 +66,9 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     provider: Mapped[str] = mapped_column(String(32), nullable=False)  # google | email
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    native_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
+    target_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
+    theme_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="dark")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

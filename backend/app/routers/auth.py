@@ -25,6 +25,7 @@ from app.services.auth_utils import (
     verify_otp_code,
 )
 from app.services.brevo import send_otp_email
+from app.services.chat import LANG_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ ALLOWED_AVATAR_CONTENT_TYPES = {
     "image/png",
     "image/webp",
 }
+ALLOWED_THEME_MODES = {"dark", "light"}
 
 
 class EmailSendCodeRequest(BaseModel):
@@ -64,6 +66,14 @@ class UpdatePasswordRequest(BaseModel):
     confirm_password: str
 
 
+class PreferencesUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    native_lang: str | None = None
+    target_lang: str | None = None
+    theme_mode: str | None = None
+
+
 def _normalize_email(raw: str) -> str:
     email = raw.strip().lower()
     if not email or len(email) > 254 or not EMAIL_PATTERN.match(email):
@@ -81,6 +91,9 @@ def _serialize_user(user: User) -> dict:
         "provider": user.provider,
         "avatar_url": user.avatar_url,
         "has_password": bool(user.password_hash),
+        "native_lang": user.native_lang,
+        "target_lang": user.target_lang,
+        "theme_mode": user.theme_mode or "dark",
         "created_at": user.created_at,
     }
 
@@ -296,6 +309,50 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
 @router.get("/me")
 def get_me(current_user: User = Depends(get_current_user)):
     """Return the authenticated user's profile details."""
+    return _serialize_user(current_user)
+
+
+@router.patch("/preferences")
+def update_preferences(
+    payload: PreferencesUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Update the authenticated user's language and theme preferences."""
+    if payload.native_lang is not None and payload.native_lang not in LANG_NAMES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid native_lang",
+        )
+    if payload.target_lang is not None and payload.target_lang not in LANG_NAMES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid target_lang",
+        )
+    if payload.theme_mode is not None and payload.theme_mode not in ALLOWED_THEME_MODES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="theme_mode must be 'dark' or 'light'",
+        )
+
+    effective_native = payload.native_lang or current_user.native_lang
+    effective_target = payload.target_lang or current_user.target_lang
+    if effective_native and effective_target and effective_native == effective_target:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="native_lang and target_lang must be different",
+        )
+
+    if payload.native_lang is not None:
+        current_user.native_lang = payload.native_lang
+    if payload.target_lang is not None:
+        current_user.target_lang = payload.target_lang
+    if payload.theme_mode is not None:
+        current_user.theme_mode = payload.theme_mode
+
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
     return _serialize_user(current_user)
 
 

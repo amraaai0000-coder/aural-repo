@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.config import normalize_database_url, settings
@@ -25,6 +25,22 @@ def init_db() -> None:
     import app.models as models  # noqa: F401  register tables on Base
 
     Base.metadata.create_all(bind=engine)
+
+    inspector = inspect(engine)
+    if not inspector.has_table("users"):
+        return
+
+    existing_columns = {col["name"] for col in inspector.get_columns("users")}
+    migrations = (
+        ("native_lang", "ALTER TABLE users ADD COLUMN native_lang VARCHAR(8) NULL"),
+        ("target_lang", "ALTER TABLE users ADD COLUMN target_lang VARCHAR(8) NULL"),
+        ("theme_mode", "ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'dark'"),
+    )
+    missing_ddls = [ddl for column, ddl in migrations if column not in existing_columns]
+    if missing_ddls:
+        with engine.begin() as conn:
+            for ddl in missing_ddls:
+                conn.execute(text(ddl))
 
 
 def get_db():
