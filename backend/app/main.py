@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.db import init_db
-from app.routers import auth, history, practice, progress, roleplay
+from app.routers import auth, history, practice, progress, roleplay, voices
 
 
 @asynccontextmanager
@@ -35,6 +35,7 @@ app.include_router(practice.router)
 app.include_router(roleplay.router)
 app.include_router(history.router)
 app.include_router(progress.router)
+app.include_router(voices.router)
 app.mount(
     "/uploads",
     StaticFiles(directory=str(auth.AVATAR_UPLOAD_DIR.parent), check_dir=False),

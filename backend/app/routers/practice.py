@@ -240,6 +240,7 @@ async def practice_tts(
             language_code=body.lang,
             pace=body.pace,
             use_tags=False,
+            speaker=body.voice_id,
         ):
             yield chunk
 

@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     translate_model: str = "sarvam-translate:v1"
     tts_stream_url: str = "https://api.sarvam.ai/text-to-speech/stream"
     tts_rest_url: str = "https://api.sarvam.ai/text-to-speech"
-    tts_model: str = "bulbul:v4-flash"
+    tts_model: str = "bulbul:v4-pro"
     tts_fallback_model: str = "bulbul:v4-flash"
     tts_speaker: str = "shubh_hi_ads"
 

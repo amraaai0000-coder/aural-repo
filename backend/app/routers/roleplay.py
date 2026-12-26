@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.routers.voices import load_voices
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
 from app.services import tts as tts_service
@@ -124,10 +125,12 @@ async def roleplay_turn(
 
     voice_id = body.voice_id or role.get("default_voice")
     if voice_id not in role.get("voices", []):
-        raise HTTPException(
-            status_code=400,
-            detail=f"voice_id {voice_id} not available for role {body.role_id}",
-        )
+        catalog_voices = {v.get("id") for v in load_voices() if isinstance(v, dict) and v.get("id")}
+        if voice_id not in catalog_voices:
+            raise HTTPException(
+                status_code=400,
+                detail=f"voice_id {voice_id} not available for role {body.role_id}",
+            )
 
     session = None
     history: list[dict] = []

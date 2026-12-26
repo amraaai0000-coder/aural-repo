@@ -10,7 +10,7 @@ Practice mode uses a two-part English-pivot flow so narration and the practiced 
 
 1. The coach model (`sarvam-105b-conversations`) returns feedback narration in the learner's native language plus the next phrase to practice in English.
 2. `sarvam-translate:v1` translates the English phrase into the target language; this step is skipped automatically when the target language is English.
-3. Bulbul TTS (`bulbul:v4-flash`) streams the narration and the translated phrase as audio cues.
+3. Bulbul TTS (`bulbul:v4-pro`, fallback `bulbul:v4-flash`) streams the narration and the translated phrase as audio cues.
 
 Supporting services:
 
@@ -79,7 +79,7 @@ Email OTP codes are sent over HTTPS using `POST https://api.brevo.com/v3/smtp/em
 | `BREVO_SENDER_EMAIL` | Required for email OTP login. Verified sender address in Brevo. |
 | `BREVO_SENDER_NAME` | Optional. Sender display name for OTP emails. Defaults to `Aural`. |
 | `GOOGLE_CLIENT_ID` | Required for Google login. OAuth client ID used to verify Google ID tokens. |
-| `TTS_MODEL` | Optional. Defaults to `bulbul:v4-flash`. |
+| `TTS_MODEL` | Optional. Defaults to `bulbul:v4-pro`. |
 | `TTS_SPEAKER` | Optional. Defaults to `shubh_hi_ads`. |
 | `SILENCE_MS` | Optional. Defaults to `600`. |
 | `CORS_ORIGINS` | Optional. Comma-separated allowed origins. Defaults to `*`. |
@@ -96,7 +96,7 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-The API serves at `http://127.0.0.1:8000` with interactive docs at `/docs`. Endpoints cover authentication and account management, practice turns, TTS and STT, roleplay roles and turns, session history, and progress stats.
+The API serves at `http://127.0.0.1:8000` with interactive docs at `/docs`. Endpoints cover authentication and account management, practice turns, TTS and STT, roleplay roles and turns, the Bulbul v4-pro voice catalog (`GET /api/voices`, Bearer auth), session history, and progress stats.
 
 ## Deploying
 
@@ -113,7 +113,7 @@ The live deployment is a Lambda function `aural-api` in `ap-south-1`:
 - Function URL with auth `NONE` and invoke mode `RESPONSE_STREAM`
 - EventBridge Scheduler rule `aural-ping` calls `/health` every 5 minutes to keep the function warm
 
-Environment variables: `SARVAM_API_KEY`, `DATABASE_URL` (a PostgreSQL URL, with `?sslmode=require`), `TTS_MODEL=bulbul:v4-flash`, `JWT_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `GOOGLE_CLIENT_ID`, plus the Lambda Web Adapter settings:
+Environment variables: `SARVAM_API_KEY`, `DATABASE_URL` (a PostgreSQL URL, with `?sslmode=require`), `TTS_MODEL=bulbul:v4-pro`, `JWT_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `GOOGLE_CLIENT_ID`, plus the Lambda Web Adapter settings:
 
 ```
 AWS_LAMBDA_EXEC_WRAPPER=/opt/bootstrap
@@ -136,7 +136,8 @@ backend/
     db.py              engine, session factory, init_db
     models.py          sessions, messages, progress, users, email OTP tables
     data/roles.yaml    ten roleplay characters
-    routers/           auth, practice, roleplay, history, progress
+    data/voices.yaml   curated Bulbul v4-pro voice catalog (50 voices)
+    routers/           auth, practice, roleplay, history, progress, voices
     services/          auth_utils, brevo, chat, translate, tts, stt, prism, chunker
   uploads/avatars/     uploaded user avatars (created at runtime)
   .env.example
