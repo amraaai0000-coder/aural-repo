@@ -1,0 +1,415 @@
+import logging
+import re
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db import get_db
+from app.models import EmailOtpCode, User
+from app.services.auth_utils import (
+    MAX_PASSWORD_BYTES,
+    create_access_token,
+    get_current_user,
+    hash_otp_code,
+    hash_password,
+    verify_otp_code,
+)
+from app.services.brevo import send_otp_email
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+OTP_EXPIRE_MINUTES = 10
+MIN_PASSWORD_LENGTH = 8
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+AVATAR_UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
+ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_AVATAR_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+}
+
+
+class EmailSendCodeRequest(BaseModel):
+    email: str
+
+
+class EmailVerifyCodeRequest(BaseModel):
+    email: str
+    code: str
+
+
+class GoogleLoginRequest(BaseModel):
+    id_token: str
+
+
+class UpdatePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_password: str
+    confirm_password: str
+
+
+def _normalize_email(raw: str) -> str:
+    email = raw.strip().lower()
+    if not email or len(email) > 254 or not EMAIL_PATTERN.match(email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid email address",
+        )
+    return email
+
+
+def _serialize_user(user: User) -> dict:
+    return {
+        "id": user.id,
+        "email": user.email,
+        "provider": user.provider,
+        "avatar_url": user.avatar_url,
+        "has_password": bool(user.password_hash),
+        "created_at": user.created_at,
+    }
+
+
+def _detect_image_extension(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+@router.post("/email/send-code")
+async def send_email_code(payload: EmailSendCodeRequest, db: Session = Depends(get_db)):
+    """Generate a 6-digit OTP, email it via Brevo, and store its hash."""
+    email = _normalize_email(payload.email)
+
+    if not settings.brevo_api_key.strip() or not settings.brevo_sender_email.strip():
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Email service is not configured",
+        )
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+
+    try:
+        await send_otp_email(email, code)
+    except RuntimeError as exc:
+        logger.error("Failed to send OTP email: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not send verification email",
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.error("Brevo HTTP error while sending OTP email: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not send verification email",
+        ) from exc
+
+    db.execute(
+        update(EmailOtpCode)
+        .where(EmailOtpCode.email == email, EmailOtpCode.used.is_(False))
+        .values(used=True)
+    )
+    otp = EmailOtpCode(
+        email=email,
+        code_hash=hash_otp_code(code),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=OTP_EXPIRE_MINUTES),
+        used=False,
+    )
+    db.add(otp)
+    db.commit()
+
+    return {
+        "sent": True,
+        "email": email,
+        "expires_in_minutes": OTP_EXPIRE_MINUTES,
+    }
+
+
+@router.post("/email/verify-code")
+def verify_email_code(payload: EmailVerifyCodeRequest, db: Session = Depends(get_db)):
+    """Verify the latest unexpired unused OTP and return a bearer token."""
+    email = _normalize_email(payload.email)
+    code = payload.code.strip()
+
+    if len(code) != 6 or not code.isdigit():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification code",
+        )
+
+    if not settings.jwt_secret.strip():
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication is not configured",
+        )
+
+    otp = db.scalar(
+        select(EmailOtpCode)
+        .where(EmailOtpCode.email == email, EmailOtpCode.used.is_(False))
+        .order_by(EmailOtpCode.created_at.desc(), EmailOtpCode.id.desc())
+        .limit(1)
+    )
+    if otp is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code",
+        )
+
+    now = datetime.now(timezone.utc)
+    expires_at = otp.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < now:
+        otp.used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verification code has expired",
+        )
+
+    if not verify_otp_code(code, otp.code_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification code",
+        )
+
+    updated = db.execute(
+        update(EmailOtpCode)
+        .where(EmailOtpCode.id == otp.id, EmailOtpCode.used.is_(False))
+        .values(used=True)
+    )
+    if updated.rowcount != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code",
+        )
+
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        user = User(email=email, provider="email")
+        db.add(user)
+        db.flush()
+    db.commit()
+    db.refresh(user)
+
+    access_token = create_access_token(user.id)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": _serialize_user(user),
+    }
+
+
+@router.post("/google")
+def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
+    """Verify a Google ID token and return a bearer token for the user."""
+    token = payload.id_token.strip()
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing Google id_token",
+        )
+
+    google_client_id = settings.google_client_id.strip()
+    if not google_client_id:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Google login is not configured",
+        )
+
+    if not settings.jwt_secret.strip():
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication is not configured",
+        )
+
+    try:
+        id_info = google_id_token.verify_oauth2_token(
+            token,
+            google_requests.Request(),
+            google_client_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google ID token",
+        ) from exc
+    except Exception as exc:
+        logger.error("Google token verification error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not verify Google token",
+        ) from exc
+
+    raw_email = (id_info.get("email") or "").strip().lower()
+    email_verified = id_info.get("email_verified")
+    if not raw_email or not (email_verified is True or email_verified == "true"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account email is not verified",
+        )
+
+    email = _normalize_email(raw_email)
+    picture = (id_info.get("picture") or "").strip() or None
+    if picture and len(picture) > 512:
+        picture = None
+
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        user = User(email=email, provider="google", avatar_url=picture)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif picture and not user.avatar_url:
+        user.avatar_url = picture
+        db.commit()
+        db.refresh(user)
+
+    access_token = create_access_token(user.id)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": _serialize_user(user),
+    }
+
+
+@router.get("/me")
+def get_me(current_user: User = Depends(get_current_user)):
+    """Return the authenticated user's profile details."""
+    return _serialize_user(current_user)
+
+
+@router.post("/update-password")
+def update_password(
+    payload: UpdatePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Set or replace the authenticated user's password."""
+    new_password = payload.new_password
+    if not new_password.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password cannot be blank",
+        )
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters",
+        )
+    if len(new_password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password must not exceed {MAX_PASSWORD_BYTES} bytes",
+        )
+    if new_password != payload.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwords do not match",
+        )
+
+    current_user.password_hash = hash_password(new_password)
+    db.add(current_user)
+    db.commit()
+    return {"updated": True, "has_password": True}
+
+
+@router.post("/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Upload a profile photo and update the authenticated user's avatar URL."""
+    try:
+        ext = Path(file.filename or "").suffix.lower()
+        content_type = (file.content_type or "").split(";")[0].strip().lower()
+
+        if ext and ext not in ALLOWED_AVATAR_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only jpg, jpeg, png, and webp images are allowed",
+            )
+        if content_type and content_type != "application/octet-stream":
+            if content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Only jpg, jpeg, png, and webp images are allowed",
+                )
+        if not ext and content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only jpg, jpeg, png, and webp images are allowed",
+            )
+
+        content = await file.read(MAX_AVATAR_BYTES + 1)
+    finally:
+        await file.close()
+
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty",
+        )
+    if len(content) > MAX_AVATAR_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Avatar image must be 5 MB or smaller",
+        )
+
+    detected_ext = _detect_image_extension(content)
+    if detected_ext is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not match a supported image format (jpg, jpeg, png, webp)",
+        )
+
+    AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{current_user.id}_{uuid.uuid4().hex}{detected_ext}"
+    dest = AVATAR_UPLOAD_DIR / filename
+    dest.write_bytes(content)
+
+    old_url = current_user.avatar_url or ""
+    avatar_url = f"/uploads/avatars/{filename}"
+    current_user.avatar_url = avatar_url
+    db.add(current_user)
+    try:
+        db.commit()
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+    if old_url.startswith("/uploads/avatars/"):
+        old_name = Path(old_url).name
+        old_path = AVATAR_UPLOAD_DIR / old_name
+        if (
+            old_path.is_file()
+            and old_path.resolve() != dest.resolve()
+            and old_path.parent.resolve() == AVATAR_UPLOAD_DIR.resolve()
+        ):
+            try:
+                old_path.unlink()
+            except OSError:
+                pass
+
+    return {"avatar_url": avatar_url}

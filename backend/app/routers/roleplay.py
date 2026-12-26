@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ChatMessage, ChatSession, ProgressStat
+from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
 from app.services import tts as tts_service
 
@@ -36,7 +37,6 @@ class RoleplayTurnRequest(BaseModel):
     target_lang: str
     voice_id: str | None = None
     session_id: str | None = None
-    user_id: str = "demo-user"
 
 
 class TtsRequest(BaseModel):
@@ -103,15 +103,21 @@ def _bump_roleplay(db: Session, user_id: str, target_lang: str) -> None:
 
 
 @router.get("/roles")
-def get_roles():
+def get_roles(current_user: User = Depends(get_current_user)):
     """Return the full roleplay role catalog."""
     return {"roles": load_roles()}
 
 
 @router.post("/turn")
-async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)):
+async def roleplay_turn(
+    body: RoleplayTurnRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """One roleplay turn: stay in character, reply in target_lang, persist,
     and return reply text plus tts cue metadata."""
+    user_id = str(current_user.id)
+
     role = next((r for r in load_roles() if r.get("id") == body.role_id), None)
     if role is None:
         raise HTTPException(status_code=404, detail=f"unknown role_id: {body.role_id}")
@@ -127,7 +133,7 @@ async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)
     history: list[dict] = []
     if body.session_id:
         session = db.get(ChatSession, body.session_id)
-        if session is None:
+        if session is None or session.client_id != user_id:
             raise HTTPException(status_code=404, detail="session not found")
         history = _recent_history(db, session.id, limit=30 if body.role_id == "job_interview" else 12)
 
@@ -147,7 +153,7 @@ async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)
     if session is None:
         session = ChatSession(
             id=str(uuid.uuid4()),
-            client_id=body.user_id,
+            client_id=user_id,
             mode="roleplay",
             role_id=body.role_id,
             voice_id=voice_id,
@@ -177,7 +183,7 @@ async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)
             target_text=reply_text,
         )
     )
-    _bump_roleplay(db, body.user_id, body.target_lang)
+    _bump_roleplay(db, user_id, body.target_lang)
     db.commit()
     db.refresh(session)
 
@@ -199,7 +205,10 @@ async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)
 
 
 @router.post("/tts")
-async def roleplay_tts(body: TtsRequest):
+async def roleplay_tts(
+    body: TtsRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Stream roleplay reply audio. Emotion and sound tags are preserved so
     the voice expresses them, and the chosen role voice is used as speaker."""
     async def audio_stream():

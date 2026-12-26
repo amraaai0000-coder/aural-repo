@@ -11,7 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ChatMessage, ChatSession, ProgressStat
+from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
 from app.services import prism as prism_service
 from app.services import stt as stt_service
@@ -27,7 +28,6 @@ class PracticeTurnRequest(BaseModel):
     native_lang: str
     target_lang: str
     session_id: str | None = None
-    user_id: str = "demo-user"
     voice_id: str | None = None
 
 
@@ -87,7 +87,7 @@ def _get_or_create_session(
 ) -> ChatSession:
     if session_id:
         session = db.get(ChatSession, session_id)
-        if session is None:
+        if session is None or session.client_id != user_id:
             raise HTTPException(status_code=404, detail="session not found")
         return session
     session = ChatSession(
@@ -103,7 +103,11 @@ def _get_or_create_session(
 
 
 @router.post("/turn")
-async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)):
+async def practice_turn(
+    body: PracticeTurnRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """One practice turn: grade, coach, translate, persist, return audio cues.
 
     1. Grade the spoken text against expected_phrase with sarvam-prism.
@@ -112,6 +116,26 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
     4. Persist session, message, progress.
     5. Return text plus two replayable audio cue descriptors.
     """
+    user_id = str(current_user.id)
+
+    existing_session: ChatSession | None = None
+    used: list[str] = []
+    if body.session_id:
+        existing_session = _get_or_create_session(
+            db, body.session_id, user_id, body.native_lang, body.target_lang
+        )
+        used = [
+            t for t in db.scalars(
+                select(ChatMessage.target_en)
+                .where(
+                    ChatMessage.session_id == existing_session.id,
+                    ChatMessage.sender == "assistant",
+                )
+                .order_by(ChatMessage.id.desc())
+                .limit(8)
+            ) if t
+        ]
+
     verdict: dict = {"verdict": "other", "confidence": 0.0, "probabilities": {}}
     if body.expected_phrase and _norm(body.expected_phrase) == _norm(body.user_text):
         verdict = {"verdict": "correct", "confidence": 1.0}  # exact match: skip the API call
@@ -122,17 +146,6 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
             raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
-
-    used: list[str] = []
-    if body.session_id:
-        used = [
-            t for t in db.scalars(
-                select(ChatMessage.target_en)
-                .where(ChatMessage.session_id == body.session_id, ChatMessage.sender == "assistant")
-                .order_by(ChatMessage.id.desc())
-                .limit(8)
-            ) if t
-        ]
 
     try:
         practice = await chat_service.generate_practice_turn(
@@ -162,7 +175,9 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"translation failed: {exc}")
 
-    session = _get_or_create_session(db, body.session_id, body.user_id, body.native_lang, body.target_lang)
+    session = existing_session or _get_or_create_session(
+        db, None, user_id, body.native_lang, body.target_lang
+    )
     if body.user_text:
         db.add(
             ChatMessage(
@@ -182,7 +197,7 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
             verdict=verdict["verdict"],
         )
     )
-    _bump_progress(db, body.user_id, body.target_lang)
+    _bump_progress(db, user_id, body.target_lang)
     db.commit()
     db.refresh(session)
 
@@ -213,7 +228,10 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
 
 
 @router.post("/tts")
-async def practice_tts(body: TtsRequest):
+async def practice_tts(
+    body: TtsRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Stream practice narration audio for one text. Tags are stripped so
     the practice voice never reads emotion markers aloud."""
     async def audio_stream():
@@ -233,7 +251,11 @@ async def practice_tts(body: TtsRequest):
 
 
 @router.post("/stt")
-async def practice_stt(file: UploadFile = File(...), language_code: str = Form("hi-IN")):
+async def practice_stt(
+    file: UploadFile = File(...),
+    language_code: str = Form("hi-IN"),
+    current_user: User = Depends(get_current_user),
+):
     """Transcribe an uploaded audio file with the saaras REST endpoint."""
     audio = await file.read()
     if not audio:

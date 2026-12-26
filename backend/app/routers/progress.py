@@ -5,15 +5,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ChatMessage, ChatSession, ProgressStat
+from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/progress", tags=["progress"])
 
 
 @router.get("")
 def get_progress(
-    user_id: str = Query(default="demo-user"),
     target_lang: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Practice totals and per-language breakdown for one user.
@@ -21,6 +22,8 @@ def get_progress(
     Counts chat sessions by target language and sums the saved per-day
     stats rows; the per-language map covers both practice and roleplay.
     """
+    user_id = str(current_user.id)
+
     stmt = (
         select(ChatSession.target_lang, func.count(ChatSession.id))
         .where(ChatSession.client_id == user_id)

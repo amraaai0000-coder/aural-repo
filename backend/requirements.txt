@@ -7,3 +7,6 @@ pydantic-settings
 pyyaml
 websockets
 python-multipart
+PyJWT
+bcrypt
+google-auth[requests]

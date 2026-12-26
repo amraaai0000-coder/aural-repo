@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     tts_fallback_model: str = "bulbul:v4-flash"
     tts_speaker: str = "shubh_hi_ads"
 
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Aural"
+    google_client_id: str = ""
+    jwt_secret: str = ""
+    jwt_expire_minutes: int = 10080
+
     silence_ms: int = 600
     max_tts_chars: int = 490
     cors_origins: str = "*"

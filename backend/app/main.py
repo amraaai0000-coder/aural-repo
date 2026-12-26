@@ -2,10 +2,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.db import init_db
-from app.routers import history, practice, progress, roleplay
+from app.routers import auth, history, practice, progress, roleplay
 
 
 @asynccontextmanager
@@ -29,10 +30,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(practice.router)
 app.include_router(roleplay.router)
 app.include_router(history.router)
 app.include_router(progress.router)
+app.mount(
+    "/uploads",
+    StaticFiles(directory=str(auth.AVATAR_UPLOAD_DIR.parent), check_dir=False),
+    name="uploads",
+)
 
 
 @app.get("/health")

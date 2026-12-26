@@ -3,20 +3,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ChatSession
+from app.models import ChatSession, User
+from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
 
 @router.get("/sessions")
 def list_sessions(
-    user_id: str = Query(default="demo-user"),
     mode: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """List chat sessions, newest first, filterable by user and mode."""
-    stmt = select(ChatSession).where(ChatSession.client_id == user_id)
+    """List chat sessions for the current user, newest first, filterable by mode."""
+    stmt = select(ChatSession).where(ChatSession.client_id == str(current_user.id))
     if mode:
         stmt = stmt.where(ChatSession.mode == mode)
     stmt = stmt.order_by(ChatSession.updated_at.desc()).limit(limit)
@@ -41,10 +42,14 @@ def list_sessions(
 
 
 @router.get("/sessions/{session_id}")
-def get_session(session_id: str, db: Session = Depends(get_db)):
+def get_session(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Return one session with its messages in chronological order."""
     session = db.get(ChatSession, session_id)
-    if session is None:
+    if session is None or session.client_id != str(current_user.id):
         raise HTTPException(status_code=404, detail="session not found")
     messages = sorted(session.messages, key=lambda m: (m.created_at, m.id))
     return {
@@ -73,10 +78,14 @@ def get_session(session_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/sessions/{session_id}")
-def delete_session(session_id: str, db: Session = Depends(get_db)):
+def delete_session(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Delete a session and, by cascade, all of its messages."""
     session = db.get(ChatSession, session_id)
-    if session is None:
+    if session is None or session.client_id != str(current_user.id):
         raise HTTPException(status_code=404, detail="session not found")
     db.delete(session)
     db.commit()
