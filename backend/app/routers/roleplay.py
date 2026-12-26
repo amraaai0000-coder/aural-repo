@@ -99,6 +99,7 @@ def _bump_roleplay(db: Session, user_id: str, target_lang: str) -> None:
         langs = {}
     langs[target_lang] = langs.get(target_lang, 0) + 1
     row.languages_json = json.dumps(langs)
+    row.turns_count += 1
 
 
 @router.get("/roles")
@@ -128,7 +129,7 @@ async def roleplay_turn(body: RoleplayTurnRequest, db: Session = Depends(get_db)
         session = db.get(ChatSession, body.session_id)
         if session is None:
             raise HTTPException(status_code=404, detail="session not found")
-        history = _recent_history(db, session.id)
+        history = _recent_history(db, session.id, limit=30 if body.role_id == "job_interview" else 12)
 
     try:
         reply_text = await chat_service.generate_roleplay_turn(

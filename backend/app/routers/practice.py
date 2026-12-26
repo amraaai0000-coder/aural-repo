@@ -1,4 +1,5 @@
 import json
+import unicodedata
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -35,6 +36,11 @@ class TtsRequest(BaseModel):
     lang: str
     voice_id: str | None = None
     pace: float = 1.0
+
+
+def _norm(text: str) -> str:
+    """Letters, digits and vowel marks only, so punctuation and case are ignored."""
+    return "".join(c for c in text.casefold() if c.isalnum() or unicodedata.category(c)[0] == "M")
 
 
 def _ist_today() -> date:
@@ -107,7 +113,9 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
     5. Return text plus two replayable audio cue descriptors.
     """
     verdict: dict = {"verdict": "other", "confidence": 0.0, "probabilities": {}}
-    if body.expected_phrase:
+    if body.expected_phrase and _norm(body.expected_phrase) == _norm(body.user_text):
+        verdict = {"verdict": "correct", "confidence": 1.0}  # exact match: skip the API call
+    elif body.expected_phrase:
         try:
             verdict = await prism_service.check_answer(body.expected_phrase, body.user_text)
         except HTTPException:
@@ -115,11 +123,25 @@ async def practice_turn(body: PracticeTurnRequest, db: Session = Depends(get_db)
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
 
+    used: list[str] = []
+    if body.session_id:
+        used = [
+            t for t in db.scalars(
+                select(ChatMessage.target_en)
+                .where(ChatMessage.session_id == body.session_id, ChatMessage.sender == "assistant")
+                .order_by(ChatMessage.id.desc())
+                .limit(8)
+            ) if t
+        ]
+
     try:
         practice = await chat_service.generate_practice_turn(
             native_lang=body.native_lang,
             target_lang=body.target_lang,
             verdict=verdict["verdict"],
+            expected=body.expected_phrase or "",
+            said=body.user_text,
+            used=used,
         )
     except HTTPException:
         raise

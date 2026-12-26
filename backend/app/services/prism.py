@@ -1,6 +1,6 @@
-import httpx
 
 from app.config import settings
+from app.services import http
 
 VERDICTS = ("correct", "close", "wrong", "other")
 
@@ -22,16 +22,15 @@ async def check_answer(expected: str, said: str) -> dict:
                 "criteria": {
                     "correct": "The utterance matches the expected phrase in meaning and wording",
                     "close": "The utterance is recognizably the expected phrase but has small errors in wording or pronunciation",
-                    "wrong": "The utterance is a different phrase or unrelated",
-                    "other": "The utterance is not evaluable, such as silence or off-topic speech",
+                    "wrong": "The learner said anything else, including a different sentence or another language",
+                    "other": "Only silence, noise or unintelligible sounds",
                 },
             }
         },
     }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(settings.prism_url, json=payload, headers=headers)
-        resp.raise_for_status()
-        data = resp.json()
+    resp = await http.client.post(settings.prism_url, json=payload, headers=headers, timeout=30.0)
+    resp.raise_for_status()
+    data = resp.json()
 
     answer = data.get("answers", {}).get("match", {})
     probabilities = answer.get("probabilities", {})

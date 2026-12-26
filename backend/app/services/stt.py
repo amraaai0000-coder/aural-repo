@@ -1,9 +1,9 @@
 import base64
 import json
 
-import httpx
 
 from app.config import settings
+from app.services import http
 
 STT_REST_URL = "https://api.sarvam.ai/speech-to-text"
 
@@ -70,7 +70,6 @@ async def transcribe_rest(
         "mode": mode,
         "language_code": language_code,
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(STT_REST_URL, headers=headers, files=files, data=data)
-        resp.raise_for_status()
-        return resp.json()
+    resp = await http.client.post(STT_REST_URL, headers=headers, files=files, data=data)
+    resp.raise_for_status()
+    return resp.json()

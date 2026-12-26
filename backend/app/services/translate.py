@@ -1,6 +1,6 @@
-import httpx
 
 from app.config import settings
+from app.services import http
 
 
 async def translate_text(text: str, source_lang: str, target_lang: str) -> str:
@@ -16,8 +16,7 @@ async def translate_text(text: str, source_lang: str, target_lang: str) -> str:
         "target_language_code": target_lang,
         "model": settings.translate_model,
     }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(settings.translate_url, json=payload, headers=headers)
-        resp.raise_for_status()
-        data = resp.json()
+    resp = await http.client.post(settings.translate_url, json=payload, headers=headers, timeout=30.0)
+    resp.raise_for_status()
+    data = resp.json()
     return data.get("translated_text", text)

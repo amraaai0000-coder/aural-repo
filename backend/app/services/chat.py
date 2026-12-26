@@ -1,9 +1,15 @@
 import json
 import re
 
-import httpx
 
 from app.config import settings
+from app.services import http
+
+LANG_NAMES = {
+    "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
+    "kn-IN": "Kannada", "ml-IN": "Malayalam", "mr-IN": "Marathi", "od-IN": "Odia",
+    "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
+}
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 
@@ -20,12 +26,11 @@ def _content(resp_json: dict) -> str:
 
 
 async def _chat(messages: list[dict], temperature: float = 0.6) -> str:
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": temperature}
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": temperature, "max_tokens": 600}
     url = f"{settings.llm_base_url}/chat/completions"
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(url, json=payload, headers=_headers())
-        resp.raise_for_status()
-        return _content(resp.json())
+    resp = await http.client.post(url, json=payload, headers=_headers())
+    resp.raise_for_status()
+    return _content(resp.json())
 
 
 def _parse_practice_json(raw: str) -> dict:
@@ -65,16 +70,22 @@ async def generate_practice_turn(
     history: list[dict] | None = None,
     level_note: str = "",
     verdict: str = "",
+    expected: str = "",
+    said: str = "",
+    used: list[str] | None = None,
 ) -> dict:
     """One practice turn. Returns narration (already in native_lang, never to
     be passed through translate) and the English source phrase, which the
     caller translates into target_lang with sarvam-translate:v1."""
+    native = LANG_NAMES.get(native_lang, native_lang)
+    target = LANG_NAMES.get(target_lang, target_lang)
     prompt = (
-        f"The learner is practicing {target_lang} and speaks {native_lang}. "
-        f"The learner's attempt was graded: {verdict}. If it is wrong or close, "
-        f"give one short corrective hint instead of praise. "
-        f"Give the next phrase to practice in English in target_phrase_en. "
-        f"Keep phrases short, everyday, and natural. {level_note}".strip()
+        f"The learner is practicing {target} and speaks {native}. "
+        f"Write narration ONLY in {native}. Expected: {expected!r}. Learner said: {said!r}. "
+        f"Grade: {verdict}. If correct, praise briefly. Otherwise give one short correction "
+        f"based on the words; if they spoke another language or a different sentence, ask them "
+        f"to say the expected phrase. You only see text, so never comment on their sounds. "
+        f"Give a new short everyday phrase in English in target_phrase_en, not one of: {used or []}. {level_note}"
     )
     messages = [
         {"role": "system", "content": PRACTICE_SYSTEM},
@@ -86,13 +97,12 @@ async def generate_practice_turn(
 
 
 ROLEPLAY_STYLE = (
-    "Stay in character. Reply ONLY in the target language code {target_lang}, "
-    "never in {native_lang} and never in Hindi unless {target_lang} is Hindi, "
-    "one or two short spoken sentences. Emotion tags like <happy>, <sad>, "
-    "<whisper> and sound tags like [LAUGH], [SIGH] are allowed. Never switch "
-    "languages and never break the scene."
+    "Stay in character. The learner speaks {native} and is practicing {target}. "
+    "Reply ONLY in {target}. If the learner's last message has a language mistake, or is "
+    "not in {target}, start with one line giving the natural {target} version of what they "
+    "meant, then continue the scene. If it is already good, do not correct it. "
+    "Keep it short and simple."
 )
-
 
 async def generate_roleplay_turn(
     system_prompt: str,
@@ -103,7 +113,10 @@ async def generate_roleplay_turn(
 ) -> str:
     """One roleplay turn: an in-character reply in target_lang, with emotion
     and sound tags allowed."""
-    style = ROLEPLAY_STYLE.format(target_lang=target_lang, native_lang=native_lang)
+    style = ROLEPLAY_STYLE.format(
+        target=LANG_NAMES.get(target_lang, target_lang),
+        native=LANG_NAMES.get(native_lang, native_lang),
+    )
     messages = [
         {"role": "system", "content": f"{system_prompt}\n{style}"},
         *(history or []),

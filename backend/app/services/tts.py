@@ -1,9 +1,7 @@
 import re
 
-import httpx
-
 from app.config import settings
-from app.services import chunker
+from app.services import chunker, http
 
 _EMOTION_TAGS = re.compile(r"</?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>")
 _SOUND_TAGS = re.compile(r"\[(?:LAUGH|CRY|SIGH|COUGH)\]")
@@ -23,11 +21,8 @@ _FALLBACK_LANGS = {"od-IN", "ml-IN"}
 
 async def _stream_chunk(
     text: str, language_code: str, pace: float, model: str, speaker: str | None = None
-) -> bytes:
-    headers = {
-        "api-subscription-key": settings.sarvam_api_key,
-        "Accept": "audio/mpeg",
-    }
+):
+    headers = {"api-subscription-key": settings.sarvam_api_key, "Accept": "audio/mpeg"}
     payload = {
         "text": text,
         "language_code": language_code,
@@ -35,12 +30,12 @@ async def _stream_chunk(
         "model": model,
         "pace": pace,
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        async with client.stream(
-            "POST", settings.tts_stream_url, json=payload, headers=headers
-        ) as resp:
-            resp.raise_for_status()
-            return b"".join([chunk async for chunk in resp.aiter_bytes()])
+    async with http.client.stream(
+        "POST", settings.tts_stream_url, json=payload, headers=headers
+    ) as resp:
+        resp.raise_for_status()
+        async for data in resp.aiter_bytes():
+            yield data
 
 
 async def stream_tts_chunks(
@@ -71,14 +66,17 @@ async def stream_tts_chunks(
         models.insert(0, settings.tts_fallback_model)
 
     for piece in chunks:
-        audio = None
+        sent = False
         last_error: Exception | None = None
         for model in models:
             try:
-                audio = await _stream_chunk(piece, language_code, pace, model, speaker)
+                async for data in _stream_chunk(piece, language_code, pace, model, speaker):
+                    sent = True
+                    yield data
                 break
             except Exception as exc:
+                if sent:  # retrying now would replay audio already sent
+                    raise
                 last_error = exc
-        if audio is None:
-            raise RuntimeError(f"tts failed for both models: {last_error}")
-        yield audio
+        if not sent:
+            raise RuntimeError(f"tts failed: {last_error}")
