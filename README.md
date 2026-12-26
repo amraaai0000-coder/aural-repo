@@ -1,6 +1,6 @@
 # Aural
 
-> **Note:** This backend is deployed on Render's free tier at https://aural-url.onrender.com. Render puts a free service to sleep after a period of no traffic, so the first request can take up to about a minute to wake it up. Please give it that time before assuming something is wrong.
+> **Note:** This backend is deployed on AWS Lambda (Mumbai, `ap-south-1`) at https://gmv5nirm5dntkcfmrzhvqubiki0iqkoz.lambda-url.ap-south-1.on.aws. A scheduled ping calls `/health` every 5 minutes to keep it warm; the first request after a long idle gap can still take a second or two.
 
 Aural is a voice-first backend for learning Indian languages by speaking. Learners get guided phrase practice with instant feedback, and can hold spoken conversations with ten roleplay characters such as a job interviewer, a shopkeeper, an auto driver, and close friends. All speech and language work runs on Sarvam AI APIs.
 
@@ -58,7 +58,31 @@ uvicorn app.main:app --reload
 
 The API serves at `http://127.0.0.1:8000` with interactive docs at `/docs`. Endpoints cover practice turns, TTS and STT, roleplay roles and turns, session history, and progress stats.
 
-## Deploying to Render
+## Deploying
+
+### AWS Lambda (Mumbai)
+
+The live deployment is a Lambda function `aural-api` in `ap-south-1`:
+
+- Python 3.12, x86_64, 1024 MB memory, 60 s timeout, handler `run.sh`
+- Lambda Web Adapter layer (`LambdaAdapterLayerX86:30`), with `run.sh` starting the app:
+  ```bash
+  #!/bin/bash
+  exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+  ```
+- Function URL with auth `NONE` and invoke mode `RESPONSE_STREAM`
+- EventBridge Scheduler rule `aural-ping` calls `/health` every 5 minutes to keep the function warm
+
+Environment variables: `SARVAM_API_KEY`, `DATABASE_URL` (a PostgreSQL URL, with `?sslmode=require`), `TTS_MODEL=bulbul:v4-pro`, plus the Lambda Web Adapter settings:
+
+```
+AWS_LAMBDA_EXEC_WRAPPER=/opt/bootstrap
+AWS_LWA_PORT=8000
+AWS_LWA_READINESS_CHECK_PATH=/health
+AWS_LWA_INVOKE_MODE=response_stream
+```
+
+### Render (alternative)
 
 `render.yaml` is a Render blueprint. Create a service from it, set `SARVAM_API_KEY` and `DATABASE_URL` (point it at a Render PostgreSQL instance), and Render builds and starts the app. A `/health` endpoint is configured for uptime checks.
 
