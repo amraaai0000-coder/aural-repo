@@ -1,4 +1,6 @@
 import json
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -55,7 +57,12 @@ def get_progress(
         langs_json = {target_lang: langs_json.get(target_lang, 0)}
 
     total_turns = sum(langs_json.values())
-    streak = max((row.streak_days for row in stat_rows), default=0)
+    # The newest row holds the running streak. It is still alive if that day
+    # is today or yesterday (IST, the same calendar the turn routers write).
+    today = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
+    latest = stat_rows[0] if stat_rows else None
+    alive = latest is not None and latest.practice_date >= today - timedelta(days=1)
+    streak = latest.streak_days if alive else 0
     return {
         "user_id": user_id,
         "total_turns": total_turns,

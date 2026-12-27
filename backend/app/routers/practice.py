@@ -198,6 +198,7 @@ async def practice_turn(
         )
     )
     _bump_progress(db, user_id, body.target_lang)
+    session.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(session)
 

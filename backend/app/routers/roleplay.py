@@ -170,7 +170,6 @@ async def roleplay_turn(
         # Keep the session header in sync with the turn actually played.
         session.role_id = body.role_id
         session.voice_id = voice_id
-        session.title = role.get("title", body.role_id)
 
     db.add(
         ChatMessage(
