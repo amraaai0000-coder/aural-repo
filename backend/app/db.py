@@ -26,17 +26,28 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
 
+    migrations = {
+        "users": (
+            ("native_lang", "ALTER TABLE users ADD COLUMN native_lang VARCHAR(8) NULL"),
+            ("target_lang", "ALTER TABLE users ADD COLUMN target_lang VARCHAR(8) NULL"),
+            ("theme_mode", "ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'dark'"),
+        ),
+        "chat_sessions": (
+            ("session_lang", "ALTER TABLE chat_sessions ADD COLUMN session_lang VARCHAR(8) NULL"),
+            ("scene", "ALTER TABLE chat_sessions ADD COLUMN scene VARCHAR(200) NULL"),
+        ),
+        "chat_messages": (
+            ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),
+            ("audio_lang", "ALTER TABLE chat_messages ADD COLUMN audio_lang VARCHAR(8) NULL"),
+        ),
+    }
     inspector = inspect(engine)
-    if not inspector.has_table("users"):
-        return
-
-    existing_columns = {col["name"] for col in inspector.get_columns("users")}
-    migrations = (
-        ("native_lang", "ALTER TABLE users ADD COLUMN native_lang VARCHAR(8) NULL"),
-        ("target_lang", "ALTER TABLE users ADD COLUMN target_lang VARCHAR(8) NULL"),
-        ("theme_mode", "ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'dark'"),
-    )
-    missing_ddls = [ddl for column, ddl in migrations if column not in existing_columns]
+    missing_ddls = []
+    for table, columns in migrations.items():
+        if not inspector.has_table(table):
+            continue
+        existing = {col["name"] for col in inspector.get_columns(table)}
+        missing_ddls += [ddl for column, ddl in columns if column not in existing]
     if missing_ddls:
         with engine.begin() as conn:
             for ddl in missing_ddls:

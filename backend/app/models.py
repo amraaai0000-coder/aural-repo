@@ -21,6 +21,9 @@ class ChatSession(Base):
     native_lang: Mapped[str] = mapped_column(String(8), default="en-IN")
     target_lang: Mapped[str] = mapped_column(String(8), default="hi-IN")
     title: Mapped[str] = mapped_column(String(200), default="")
+    # Roleplay: NULL = session from before this column, "" = waiting for the choice.
+    session_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    scene: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -39,6 +42,8 @@ class ChatMessage(Base):
     target_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # correct | close | wrong | other
+    audio_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    audio_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     session: Mapped[ChatSession] = relationship(back_populates="messages")
@@ -81,4 +86,14 @@ class EmailOtpCode(Base):
     code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TurnRecord(Base):
+    """One row per client turn_id, so a repeated request is not processed twice."""
+
+    __tablename__ = "turn_records"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

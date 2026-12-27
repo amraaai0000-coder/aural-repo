@@ -8,12 +8,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.config import settings
+from app.models import ChatMessage, ChatSession, ProgressStat, TurnRecord, User
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services import phrases
 from app.services import prism as prism_service
 from app.services import stt as stt_service
 from app.services import tts as tts_service
@@ -29,6 +32,7 @@ class PracticeTurnRequest(BaseModel):
     target_lang: str
     session_id: str | None = None
     voice_id: str | None = None
+    turn_id: str | None = None
 
 
 class TtsRequest(BaseModel):
@@ -102,128 +106,218 @@ def _get_or_create_session(
     return session
 
 
+def _claim_turn(db: Session, key: str) -> dict | None:
+    """Reserve a turn_id. Returns the stored reply if this turn already finished."""
+    record = db.get(TurnRecord, key)
+    if record is not None:
+        if record.response:
+            return json.loads(record.response)
+        created = record.created_at.replace(tzinfo=record.created_at.tzinfo or timezone.utc)
+        if datetime.now(timezone.utc) - created < timedelta(seconds=90):
+            raise HTTPException(status_code=409, detail="This turn is already being processed.")
+        return None
+    db.add(TurnRecord(key=key))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This turn is already being processed.")
+    return None
+
+
+def _wrong_tries(replies: list[ChatMessage], phrase_en: str) -> int:
+    """Wrong attempts already made at the current phrase (newest reply first).
+    The oldest reply of the run introduced the phrase, so it does not count."""
+    run = []
+    for reply in replies:
+        if reply.target_en != phrase_en:
+            break
+        run.append(reply)
+    return sum(1 for reply in run[:-1] if reply.verdict == "wrong")
+
+
+async def _understand(expected: str, phrase_en: str, said: str, target_lang: str) -> tuple[str, str | None, float]:
+    """(intent, grade, probability). Grade is set only for an attempt."""
+    if not _norm(said):
+        return "unclear", None, 0.0
+    exact = [expected] + ([phrase_en] if target_lang == "en-IN" else [])
+    if any(e and _norm(e) == _norm(said) for e in exact):
+        return "attempt", "correct", 1.0
+    try:
+        result = await prism_service.classify(expected, said)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
+    intent, probability = result["intent"], result["intent_p"]
+    if intent is None or probability < settings.prism_threshold:
+        return "unclear", None, probability
+    if intent != "attempt":
+        return intent, None, probability
+    if not expected:
+        return "other_speech", None, probability
+    if result["grade"] is None or result["grade_p"] < settings.prism_threshold:
+        return "unclear", None, result["grade_p"]
+    return "attempt", result["grade"], result["grade_p"]
+
+
 @router.post("/turn")
 async def practice_turn(
     body: PracticeTurnRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """One practice turn: grade, coach, translate, persist, return audio cues.
-
-    1. Grade the spoken text against expected_phrase with sarvam-prism.
-    2. Ask the coach model for narration and the next English phrase.
-    3. Translate the phrase into target_lang (skipped for en-IN).
-    4. Persist session, message, progress.
-    5. Return text plus two replayable audio cue descriptors.
-    """
+    """One practice turn. A repeated turn_id returns the first reply again."""
     user_id = str(current_user.id)
+    key = f"{user_id}:{body.turn_id}"[:120] if body.turn_id else None
+    if key:
+        stored = _claim_turn(db, key)
+        if stored is not None:
+            return stored
+    try:
+        response = await _run_turn(body, user_id, db)
+        if key:
+            db.get(TurnRecord, key).response = json.dumps(response, ensure_ascii=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        if key:
+            record = db.get(TurnRecord, key)
+            if record is not None:
+                db.delete(record)
+                db.commit()
+        raise
+    return response
 
-    existing_session: ChatSession | None = None
-    used: list[str] = []
+
+async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dict:
+    """Decide intent, grade an attempt, decide repeat or next phrase, coach.
+
+    The phrase to compare with is the server's last one; body.expected_phrase
+    is ignored.
+    """
+    session: ChatSession | None = None
+    messages: list[ChatMessage] = []
     if body.session_id:
-        existing_session = _get_or_create_session(
+        session = _get_or_create_session(
             db, body.session_id, user_id, body.native_lang, body.target_lang
         )
-        used = [
-            t for t in db.scalars(
-                select(ChatMessage.target_en)
-                .where(
-                    ChatMessage.session_id == existing_session.id,
-                    ChatMessage.sender == "assistant",
-                )
-                .order_by(ChatMessage.id.desc())
-                .limit(8)
-            ) if t
-        ]
+        messages = list(db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session.id)
+            .order_by(ChatMessage.id.desc())
+            .limit(8)
+        ))  # newest first
 
-    verdict: dict = {"verdict": "other", "confidence": 0.0, "probabilities": {}}
-    if body.expected_phrase and _norm(body.expected_phrase) == _norm(body.user_text):
-        verdict = {"verdict": "correct", "confidence": 1.0}  # exact match: skip the API call
-    elif body.expected_phrase:
-        try:
-            verdict = await prism_service.check_answer(body.expected_phrase, body.user_text)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
+    replies = [m for m in messages if m.sender == "assistant"]
+    same_pair = session is None or session.target_lang == body.target_lang
+    last = replies[0] if replies and same_pair else None
+    phrase_en = (last.target_en or "") if last else ""
+    expected = (last.target_text or phrase_en) if last else ""
+    said = body.user_text.strip()
 
-    try:
-        practice = await chat_service.generate_practice_turn(
+    intent, grade, confidence = await _understand(expected, phrase_en, said, body.target_lang)
+
+    level_note = ""
+    if intent == "unclear":
+        task = None
+    elif intent == "help":
+        task = "help" if phrase_en else "help_first"
+    elif intent == "other_speech":
+        task = "new_topic"
+    elif grade == "correct":
+        task = "advance"
+        previous = next((r.verdict for r in replies if r.verdict in ("correct", "close", "wrong")), None)
+        if previous == "correct":
+            level_note = "They have two correct answers in a row, so make the next phrase a little harder."
+    elif grade == "close":
+        task = "retry_close"
+    elif _wrong_tries(replies, phrase_en) >= 1:
+        task = "easier"
+    else:
+        task = "retry_wrong"
+
+    target_phrase_en, target_text = phrase_en, expected
+    scene = (session.scene or "") if session else ""
+
+    if task is None:
+        narration = phrases.say_again(body.native_lang)
+    else:
+        history = []
+        for m in reversed(messages):
+            if m.sender == "user":
+                history.append({"role": "user", "content": m.narration_text or ""})
+            elif history:  # the model expects the history to start with the learner
+                history.append({"role": "assistant", "content": json.dumps(
+                    {"narration": m.narration_text, "target_phrase_en": m.target_en},
+                    ensure_ascii=False)})
+        used = [r.target_en for r in replies if r.target_en]
+        out = await chat_service.generate_practice_turn(
             native_lang=body.native_lang,
             target_lang=body.target_lang,
-            verdict=verdict["verdict"],
-            expected=body.expected_phrase or "",
-            said=body.user_text,
+            task=task,
+            said=said,
+            current_en=phrase_en,
+            scene=scene,
+            level_note=level_note,
+            history=history,
             used=used,
         )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"coach generation failed: {exc}")
+        new_phrase = task in chat_service.NEW_PHRASE_TASKS
+        if out is None:
+            narration = (phrases.carry_on if new_phrase else phrases.try_again)(body.native_lang)
+            out = {"target_phrase_en": next(
+                (p for p in phrases.FALLBACK_PHRASES if p not in used), phrases.FALLBACK_PHRASES[0])}
+        else:
+            narration = out["narration"]
+            if out.get("scene") and (task == "new_topic" or not scene):
+                scene = out["scene"][:200]
+        if new_phrase:
+            target_phrase_en = target_text = out["target_phrase_en"]
+            if body.target_lang != "en-IN":
+                try:
+                    target_text = await translate_service.translate_text(
+                        target_phrase_en, "en-IN", body.target_lang
+                    )
+                except Exception as exc:
+                    print(f"translation failed, keeping English: {exc}")
 
-    narration = practice["narration"]
-    target_phrase_en = practice["target_phrase_en"]
-
-    target_text = target_phrase_en
-    if target_phrase_en and body.target_lang != "en-IN":
-        try:
-            target_text = await translate_service.translate_text(
-                target_phrase_en, "en-IN", body.target_lang
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"translation failed: {exc}")
-
-    session = existing_session or _get_or_create_session(
-        db, None, user_id, body.native_lang, body.target_lang
+    if session is None:
+        session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
+    session.native_lang, session.target_lang = body.native_lang, body.target_lang
+    session.scene = scene or None
+    if said:
+        db.add(ChatMessage(
+            session_id=session.id, sender="user",
+            narration_text=said, target_en=phrase_en or None,
+        ))
+        db.flush()
+    verdict = grade or intent
+    reply = ChatMessage(
+        session_id=session.id,
+        sender="assistant",
+        narration_text=narration,
+        target_text=target_text,
+        target_en=target_phrase_en,
+        verdict=verdict,
     )
-    if body.user_text:
-        db.add(
-            ChatMessage(
-                session_id=session.id,
-                sender="user",
-                narration_text=body.user_text,
-                target_en=body.expected_phrase,
-            )
-        )
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            sender="assistant",
-            narration_text=narration,
-            target_text=target_text,
-            target_en=target_phrase_en,
-            verdict=verdict["verdict"],
-        )
-    )
-    _bump_progress(db, user_id, body.target_lang)
+    db.add(reply)
+    if intent != "unclear":  # noise and empty turns do not count for the streak
+        _bump_progress(db, user_id, body.target_lang)
     session.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(session)
+    db.flush()
 
+    cues = [(narration, body.native_lang), (target_text, body.target_lang)]
     return {
         "session_id": session.id,
-        "verdict": verdict["verdict"],
-        "confidence": verdict["confidence"],
+        "message_id": reply.id,
+        "intent": intent,
+        "verdict": verdict,
+        "confidence": confidence,
         "narration": narration,
         "target_phrase_en": target_phrase_en,
         "target_text": target_text,
         "audio_cues": [
-            {
-                "chunk": 1,
-                "text": narration,
-                "lang": body.native_lang,
-                "voice_id": body.voice_id,
-                "pace": 1.0,
-            },
-            {
-                "chunk": 2,
-                "text": target_text,
-                "lang": body.target_lang,
-                "voice_id": body.voice_id,
-                "pace": 1.0,
-            },
+            {"chunk": i, "text": text, "lang": lang, "voice_id": body.voice_id, "pace": 1.0}
+            for i, (text, lang) in enumerate(cues, start=1) if text
         ],
     }
 
@@ -255,7 +349,7 @@ async def practice_tts(
 @router.post("/stt")
 async def practice_stt(
     file: UploadFile = File(...),
-    language_code: str = Form("hi-IN"),
+    language_code: str = Form("unknown"),
     current_user: User = Depends(get_current_user),
 ):
     """Transcribe an uploaded audio file with the saaras REST endpoint."""
@@ -263,7 +357,9 @@ async def practice_stt(
     if not audio:
         raise HTTPException(status_code=400, detail="empty audio upload")
     try:
-        result = await stt_service.transcribe_rest(audio, language_code=language_code)
+        result = await stt_service.transcribe_rest(
+            audio, language_code=language_code, mode="codemix"
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"stt failed: {exc}")
     transcripts = result.get("transcripts") or []

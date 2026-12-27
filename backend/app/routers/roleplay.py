@@ -16,6 +16,8 @@ from app.models import ChatMessage, ChatSession, ProgressStat, User
 from app.routers.voices import load_voices
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services import phrases
+from app.services import prism as prism_service
 from app.services import tts as tts_service
 
 router = APIRouter(prefix="/api/roleplay", tags=["roleplay"])
@@ -38,6 +40,13 @@ class RoleplayTurnRequest(BaseModel):
     target_lang: str
     voice_id: str | None = None
     session_id: str | None = None
+
+
+class RoleplayStartRequest(BaseModel):
+    role_id: str
+    native_lang: str
+    target_lang: str
+    voice_id: str | None = None
 
 
 class TtsRequest(BaseModel):
@@ -109,28 +118,88 @@ def get_roles(current_user: User = Depends(get_current_user)):
     return {"roles": load_roles()}
 
 
+def _role_and_voice(role_id: str, voice_id: str | None) -> tuple[dict, str]:
+    role = next((r for r in load_roles() if r.get("id") == role_id), None)
+    if role is None:
+        raise HTTPException(status_code=404, detail=f"unknown role_id: {role_id}")
+    voice_id = voice_id or role.get("default_voice")
+    if voice_id not in role.get("voices", []):
+        catalog = {v.get("id") for v in load_voices() if isinstance(v, dict)}
+        if voice_id not in catalog:
+            raise HTTPException(
+                status_code=400,
+                detail=f"voice_id {voice_id} not available for role {role_id}",
+            )
+    return role, voice_id
+
+
+def _new_session(role: dict, user_id: str, voice_id: str, native: str, target: str, session_lang: str) -> ChatSession:
+    return ChatSession(
+        id=str(uuid.uuid4()),
+        client_id=user_id,
+        mode="roleplay",
+        role_id=role.get("id"),
+        voice_id=voice_id,
+        native_lang=native,
+        target_lang=target,
+        session_lang=session_lang,
+        title=role.get("title", role.get("id")),
+    )
+
+
+def _reply(session: ChatSession, message: ChatMessage, voice_id: str, lang: str) -> dict:
+    return {
+        "session_id": session.id,
+        "message_id": message.id,
+        "role_id": session.role_id,
+        "voice_id": voice_id,
+        "session_lang": session.session_lang or None,
+        "reply_text": message.target_text,
+        "audio_cues": [{
+            "chunk": 1,
+            # The arrow in the opening question should not be read aloud.
+            "text": (message.target_text or "").replace(" → ", " - "),
+            "lang": lang,
+            "voice_id": voice_id,
+            "pace": 1.0,
+        }],
+    }
+
+
+@router.post("/start")
+def roleplay_start(
+    body: RoleplayStartRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Open a new session by asking which language to talk in. Fixed text, no model call."""
+    role, voice_id = _role_and_voice(body.role_id, body.voice_id)
+    native = current_user.native_lang or body.native_lang
+    target = current_user.target_lang or body.target_lang
+    session = _new_session(role, str(current_user.id), voice_id, native, target, "")
+    db.add(session)
+    db.flush()
+    message = ChatMessage(
+        session_id=session.id,
+        sender="assistant",
+        target_text=phrases.opening_question(native, target),
+        audio_lang=native,
+    )
+    db.add(message)
+    db.commit()
+    return _reply(session, message, voice_id, native)
+
+
 @router.post("/turn")
 async def roleplay_turn(
     body: RoleplayTurnRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """One roleplay turn: stay in character, reply in target_lang, persist,
-    and return reply text plus tts cue metadata."""
+    """One roleplay turn: stay in character, reply in the session language,
+    persist, and return reply text plus tts cue metadata."""
     user_id = str(current_user.id)
-
-    role = next((r for r in load_roles() if r.get("id") == body.role_id), None)
-    if role is None:
-        raise HTTPException(status_code=404, detail=f"unknown role_id: {body.role_id}")
-
-    voice_id = body.voice_id or role.get("default_voice")
-    if voice_id not in role.get("voices", []):
-        catalog_voices = {v.get("id") for v in load_voices() if isinstance(v, dict) and v.get("id")}
-        if voice_id not in catalog_voices:
-            raise HTTPException(
-                status_code=400,
-                detail=f"voice_id {voice_id} not available for role {body.role_id}",
-            )
+    role, voice_id = _role_and_voice(body.role_id, body.voice_id)
 
     session = None
     history: list[dict] = []
@@ -139,72 +208,73 @@ async def roleplay_turn(
         if session is None or session.client_id != user_id:
             raise HTTPException(status_code=404, detail="session not found")
         history = _recent_history(db, session.id, limit=30 if body.role_id == "job_interview" else 12)
+        while history and history[0]["role"] == "assistant":
+            history.pop(0)
 
-    try:
-        reply_text = await chat_service.generate_roleplay_turn(
-            system_prompt=role["system_prompt"],
-            user_utterance=body.user_text,
-            target_lang=body.target_lang,
-            native_lang=body.native_lang,
-            history=history,
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
+    native = session.native_lang if session else body.native_lang
+    target = session.target_lang if session else body.target_lang
+    native_name = chat_service.LANG_NAMES.get(native, native)
+    target_name = chat_service.LANG_NAMES.get(target, target)
+
+    session_lang = session.session_lang if session else None
+    utterance = body.user_text
+    reply_text = ""
+    if session_lang == "":  # the learner is answering the opening question
+        try:
+            choice = await prism_service.chosen_language(body.user_text, native_name, target_name)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"language check failed: {exc}")
+        if choice is None:
+            reply_text = phrases.opening_question(native, target)
+        else:
+            session_lang = native if choice == "native" else target
+            history = []
+            utterance = "(The learner is ready. Greet them and begin the scene as your instructions say.)"
+    elif session_lang:
+        try:
+            switch = await prism_service.requested_switch(body.user_text, native_name, target_name)
+        except Exception as exc:
+            print(f"language switch check failed: {exc}")
+            switch = None
+        if switch:
+            session_lang = native if switch == "native" else target
+
+    reply_lang = native if reply_text else (session_lang or target)
+    if not reply_text:
+        try:
+            reply_text = await chat_service.generate_roleplay_turn(
+                system_prompt=role["system_prompt"],
+                user_utterance=utterance,
+                target_lang=target,
+                native_lang=native,
+                session_lang=reply_lang,
+                history=history,
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
 
     if session is None:
-        session = ChatSession(
-            id=str(uuid.uuid4()),
-            client_id=user_id,
-            mode="roleplay",
-            role_id=body.role_id,
-            voice_id=voice_id,
-            native_lang=body.native_lang,
-            target_lang=body.target_lang,
-            title=role.get("title", body.role_id),
-        )
+        session = _new_session(role, user_id, voice_id, native, target, target)
         db.add(session)
         db.flush()
     else:
         # Keep the session header in sync with the turn actually played.
         session.role_id = body.role_id
         session.voice_id = voice_id
+        session.session_lang = session_lang
 
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            sender="user",
-            narration_text=body.user_text,
-        )
+    db.add(ChatMessage(session_id=session.id, sender="user", narration_text=body.user_text))
+    db.flush()
+    message = ChatMessage(
+        session_id=session.id, sender="assistant", target_text=reply_text, audio_lang=reply_lang
     )
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            sender="assistant",
-            target_text=reply_text,
-        )
-    )
-    _bump_roleplay(db, user_id, body.target_lang)
+    db.add(message)
+    _bump_roleplay(db, user_id, target)
     session.updated_at = datetime.now(timezone.utc)
     db.commit()
-    db.refresh(session)
-
-    return {
-        "session_id": session.id,
-        "role_id": body.role_id,
-        "voice_id": voice_id,
-        "reply_text": reply_text,
-        "audio_cues": [
-            {
-                "chunk": 1,
-                "text": reply_text,
-                "lang": body.target_lang,
-                "voice_id": voice_id,
-                "pace": 1.0,
-            }
-        ],
-    }
+    return _reply(session, message, voice_id, reply_lang)
 
 
 @router.post("/tts")

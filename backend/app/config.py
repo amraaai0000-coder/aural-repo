@@ -43,6 +43,18 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_expire_minutes: int = 10080
 
+    # S3 storage for reply audio and voice previews. Empty bucket disables storage.
+    s3_bucket: str = ""
+    s3_audio_prefix: str = "reply-audio"
+    s3_preview_prefix: str = "voice-previews"
+
+    # Below this top-choice probability the learner is asked to say it again.
+    prism_threshold: float = 0.6
+    prism_timeout: float = 6.0
+    coach_timeout: float = 8.0
+    roleplay_timeout: float = 20.0
+    translate_timeout: float = 5.0
+
     silence_ms: int = 600
     max_tts_chars: int = 490
     cors_origins: str = "*"

@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import yaml
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.models import User
+from app.services import storage
 from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/voices", tags=["voices"])
@@ -23,3 +24,12 @@ def load_voices() -> list[dict]:
 def get_voices(current_user: User = Depends(get_current_user)):
     """Return the full Bulbul v4-pro voice catalog."""
     return {"voices": load_voices()}
+
+
+@router.get("/{voice_id}/preview")
+def voice_preview(voice_id: str, current_user: User = Depends(get_current_user)):
+    """URL of the stored preview. Never synthesizes; see scripts/generate_previews.py."""
+    key = storage.preview_key(voice_id)
+    if not voice_id.replace("_", "").isalnum() or not storage.enabled() or not storage.exists(key):
+        raise HTTPException(status_code=404, detail="Preview not ready for this voice.")
+    return {"url": storage.url(key)}

@@ -1,44 +1,84 @@
-
+"""sarvam-prism decisions: intent and grade, and roleplay language choice."""
 from app.config import settings
 from app.services import http
 
-VERDICTS = ("correct", "close", "wrong", "other")
+INTENTS = {
+    "attempt": "The learner is trying to say the expected phrase, even with mistakes, in any script",
+    "help": "The learner asks a question or asks for help, in any language",
+    "other_speech": "Meaningful words that are neither an attempt nor a help request",
+    "unclear": "No recognisable words",
+}
+GRADES = {
+    "correct": "Same meaning; differs only in punctuation, contractions, fillers or script",
+    "close": "Same meaning with a small grammar or article error",
+    "wrong": "Meaning changed or a key part is missing",
+}
 
 
-async def check_answer(expected: str, said: str) -> dict:
-    """Grade a spoken utterance against the expected phrase with sarvam-prism.
-
-    The learner's utterance is the state; the criteria describe when each
-    verdict applies. Returns verdict, confidence and the full probability map.
-    """
-    headers = {"api-subscription-key": settings.sarvam_api_key}
-    payload = {
-        "model": settings.prism_model,
-        "state": f'Expected phrase: "{expected}"\nLearner said: "{said}"',
-        "questions": {
-            "match": {
-                "type": "choice",
-                "instructions": "Did the learner say the expected phrase?",
-                "criteria": {
-                    "correct": "The utterance matches the expected phrase in meaning and wording",
-                    "close": "The utterance is recognizably the expected phrase but has small errors in wording or pronunciation",
-                    "wrong": "The learner said anything else, including a different sentence or another language",
-                    "other": "Only silence, noise or unintelligible sounds",
-                },
-            }
-        },
-    }
-    resp = await http.client.post(settings.prism_url, json=payload, headers=headers, timeout=30.0)
+async def _decide(state: str, questions: dict) -> dict:
+    """Return {question_id: (choice, probability of that choice)}."""
+    resp = await http.client.post(
+        settings.prism_url,
+        json={"model": settings.prism_model, "state": state, "questions": questions},
+        headers={"api-subscription-key": settings.sarvam_api_key},
+        timeout=settings.prism_timeout,
+    )
     resp.raise_for_status()
-    data = resp.json()
+    answers = resp.json().get("answers", {})
+    out = {}
+    for key, question in questions.items():
+        answer = answers.get(key) or {}
+        choice = answer.get("choice")
+        if choice not in question["criteria"]:
+            out[key] = (None, 0.0)
+            continue
+        probability = (answer.get("probabilities") or {}).get(choice, answer.get("confidence", 0.0))
+        out[key] = (choice, float(probability))
+    return out
 
-    answer = data.get("answers", {}).get("match", {})
-    probabilities = answer.get("probabilities", {})
-    verdict = answer.get("choice", "other")
-    if verdict not in VERDICTS:
-        verdict = "other"
-    return {
-        "verdict": verdict,
-        "confidence": answer.get("confidence", 0.0),
-        "probabilities": probabilities,
-    }
+
+def _choice(instructions: str, criteria: dict) -> dict:
+    return {"type": "choice", "instructions": instructions, "criteria": criteria}
+
+
+async def classify(expected: str, said: str) -> dict:
+    """Intent and, when there is a phrase to compare with, grade, in one request."""
+    questions = {"intent": _choice("What is the learner doing?", INTENTS)}
+    if expected:
+        questions["grade"] = _choice(
+            "Assume the learner is attempting the expected phrase. How well does the text match it?",
+            GRADES,
+        )
+    state = f'Expected phrase: "{expected or "(none yet)"}"\nLearner said: "{said}"'
+    result = await _decide(state, questions)
+    intent, intent_p = result["intent"]
+    grade, grade_p = result.get("grade", (None, 0.0))
+    return {"intent": intent, "intent_p": intent_p, "grade": grade, "grade_p": grade_p}
+
+
+async def chosen_language(said: str, native: str, target: str) -> str | None:
+    """The answer to "which language do you want to talk in": "native", "target" or None."""
+    result = await _decide(
+        f'The learner was asked whether to talk in {native} or {target}.\nLearner said: "{said}"',
+        {"language": _choice("Which language did the learner choose to talk in?", {
+            "native": f"The learner chose to talk in {native}",
+            "target": f"The learner chose to talk in {target}",
+            "none": "The learner did not choose either language",
+        })},
+    )
+    choice, probability = result["language"]
+    return choice if choice != "none" and probability >= settings.prism_threshold else None
+
+
+async def requested_switch(said: str, native: str, target: str) -> str | None:
+    """ "native" or "target" only when the learner clearly asks to change language."""
+    result = await _decide(
+        f'Learner said during a roleplay: "{said}"',
+        {"switch": _choice("Is the learner asking to change the language of the conversation?", {
+            "native": f"The learner clearly asks to continue the conversation in {native}",
+            "target": f"The learner clearly asks to continue the conversation in {target}",
+            "none": "Anything else, including only speaking a language or mentioning one",
+        })},
+    )
+    choice, probability = result["switch"]
+    return choice if choice != "none" and probability >= settings.prism_threshold else None

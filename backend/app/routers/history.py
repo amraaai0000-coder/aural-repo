@@ -42,6 +42,8 @@ def list_sessions(
                 "message_count": len(s.messages),
             }
             for s in sessions
+            # An opening question or noise alone is not a conversation yet.
+            if any(m.sender == "user" for m in s.messages)
         ]
     }
 
@@ -64,6 +66,7 @@ def get_session(
         "voice_id": session.voice_id,
         "native_lang": session.native_lang,
         "target_lang": session.target_lang,
+        "session_lang": session.session_lang,
         "title": session.title,
         "created_at": session.created_at,
         "updated_at": session.updated_at,
@@ -75,6 +78,7 @@ def get_session(
                 "target_text": m.target_text,
                 "target_en": m.target_en,
                 "verdict": m.verdict,
+                "audio_id": m.audio_id,
                 "created_at": m.created_at,
             }
             for m in messages

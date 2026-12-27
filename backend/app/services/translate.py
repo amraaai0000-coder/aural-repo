@@ -16,7 +16,7 @@ async def translate_text(text: str, source_lang: str, target_lang: str) -> str:
         "target_language_code": target_lang,
         "model": settings.translate_model,
     }
-    resp = await http.client.post(settings.translate_url, json=payload, headers=headers, timeout=30.0)
+    resp = await http.client.post(settings.translate_url, json=payload, headers=headers, timeout=settings.translate_timeout)
     resp.raise_for_status()
     data = resp.json()
     return data.get("translated_text", text)

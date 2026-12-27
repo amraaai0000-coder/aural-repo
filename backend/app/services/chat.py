@@ -25,10 +25,12 @@ def _content(resp_json: dict) -> str:
     return choices[0].get("message", {}).get("content", "")
 
 
-async def _chat(messages: list[dict], temperature: float = 0.6) -> str:
+async def _chat(messages: list[dict], temperature: float = 0.6, timeout: float | None = None) -> str:
     payload = {"model": settings.llm_model, "messages": messages, "temperature": temperature, "max_tokens": 600}
     url = f"{settings.llm_base_url}/chat/completions"
-    resp = await http.client.post(url, json=payload, headers=_headers())
+    resp = await http.client.post(
+        url, json=payload, headers=_headers(), timeout=timeout or settings.roleplay_timeout
+    )
     resp.raise_for_status()
     return _content(resp.json())
 
@@ -44,78 +46,96 @@ def _parse_practice_json(raw: str) -> dict:
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        return {"narration": "", "target_phrase_en": ""}
+        return {}
     if not isinstance(data, dict):
-        return {"narration": "", "target_phrase_en": ""}
-    return {
-        "narration": str(data.get("narration", "")).strip(),
-        "target_phrase_en": str(data.get("target_phrase_en", "")).strip(),
-    }
+        return {}
+    return {k: str(data.get(k) or "").strip() for k in ("narration", "target_phrase_en", "scene")}
 
 
 PRACTICE_SYSTEM = (
     "You are a language coach in a speaking practice app. Reply with strict JSON "
-    "only: {\"narration\": string, \"target_phrase_en\": string}. No markdown, no "
-    "code fences, no emotion or sound tags, nothing outside the JSON object. "
-    "\"narration\" is exactly one short friendly feedback sentence in the user's "
-    "native language; never quote or repeat the target phrase inside it. "
-    "\"target_phrase_en\" is the exact natural English phrasing of the next "
-    "phrase the learner should say."
+    "only: {\"narration\": string, \"target_phrase_en\": string, \"scene\": string}. "
+    "No markdown, no code fences, no emotion or sound tags, nothing outside the JSON "
+    "object. \"narration\" is a short friendly reply of one or two sentences in the "
+    "learner's native language; never repeat the next phrase inside it. "
+    "\"target_phrase_en\" is the natural English phrasing of a new phrase for the "
+    "learner to say, or an empty string when told to keep the current phrase. "
+    "\"scene\" names the current situation in a few English words. You only see "
+    "text, so never comment on how the learner sounds."
 )
+
+_TASKS = {
+    "advance": "The learner said it correctly. Praise briefly and give the next natural line of the same scene.",
+    "retry_close": "Same meaning but a small grammar or article error. Give ONE correction and ask them to say the same phrase again. Keep the current phrase.",
+    "retry_wrong": "The meaning changed or a key part is missing. Correct it and ask them to say the same phrase again. Keep the current phrase.",
+    "easier": "The learner has missed this phrase twice. Correct kindly and give a shorter, easier phrase in the same scene.",
+    "help": "The learner asked a question or asked for help. Answer it in one or two sentences, then ask them to say the current phrase. Keep the current phrase.",
+    "help_first": "The learner asked a question or asked for help. Answer it in one or two sentences and give a first easy phrase.",
+    "new_topic": "The learner said something else. Accept it and give a phrase on that topic. If they spoke {native}, the new phrase must be the English form of what they meant.",
+}
+NEW_PHRASE_TASKS = {"advance", "easier", "help_first", "new_topic"}
 
 
 async def generate_practice_turn(
     native_lang: str,
     target_lang: str,
-    history: list[dict] | None = None,
+    task: str,
+    said: str,
+    current_en: str = "",
+    scene: str = "",
     level_note: str = "",
-    verdict: str = "",
-    expected: str = "",
-    said: str = "",
+    history: list[dict] | None = None,
     used: list[str] | None = None,
-) -> dict:
-    """One practice turn. Returns narration (already in native_lang, never to
-    be passed through translate) and the English source phrase, which the
-    caller translates into target_lang with sarvam-translate:v1."""
+) -> dict | None:
+    """One coach reply. The caller decides whether the phrase repeats or changes.
+    Retries once on a failed or malformed reply, then returns None."""
     native = LANG_NAMES.get(native_lang, native_lang)
     target = LANG_NAMES.get(target_lang, target_lang)
     prompt = (
-        f"The learner is practicing {target} and speaks {native}. "
-        f"Write narration ONLY in {native}. Expected: {expected!r}. Learner said: {said!r}. "
-        f"Grade: {verdict}. If correct, praise briefly. Otherwise give one short correction "
-        f"based on the words; if they spoke another language or a different sentence, ask them "
-        f"to say the expected phrase. You only see text, so never comment on their sounds. "
-        f"Give a new short everyday phrase in English in target_phrase_en, not one of: {used or []}. {level_note}"
+        f"The learner is practicing {target} and speaks {native}. Write narration ONLY in {native}. "
+        f"Scene: {scene or 'not chosen yet'}. Current phrase (English): {current_en!r}. "
+        f"Learner said: {said!r}. {_TASKS[task].format(native=native)} {level_note} "
+        f"A new phrase must not be one of: {used or []}."
     )
     messages = [
         {"role": "system", "content": PRACTICE_SYSTEM},
         *(history or []),
         {"role": "user", "content": prompt},
     ]
-    raw = await _chat(messages)
-    return _parse_practice_json(raw)
+    for _ in range(2):
+        try:
+            data = _parse_practice_json(await _chat(messages, timeout=settings.coach_timeout))
+        except Exception as exc:
+            print(f"coach call failed: {exc}")
+            continue
+        if data.get("narration") and (task not in NEW_PHRASE_TASKS or data.get("target_phrase_en")):
+            return data
+    return None
 
 
 ROLEPLAY_STYLE = (
     "Stay in character. The learner speaks {native} and is practicing {target}. "
-    "Reply ONLY in {target}. If the learner's last message has a language mistake, or is "
-    "not in {target}, start with one line giving the natural {target} version of what they "
-    "meant, then continue the scene. If it is already good, do not correct it. "
-    "Keep it short and simple."
+    "Reply ONLY in {session}. Correct mistakes only in {target}: if the learner's last "
+    "message was in {target} and has a mistake, start with one line giving the natural "
+    "{target} version, then continue the scene. If the message was not in {target}, "
+    "do not translate or repeat it; just continue. Keep it short and simple."
 )
+
 
 async def generate_roleplay_turn(
     system_prompt: str,
     user_utterance: str,
     target_lang: str,
     native_lang: str,
+    session_lang: str,
     history: list[dict] | None = None,
 ) -> str:
-    """One roleplay turn: an in-character reply in target_lang, with emotion
+    """One roleplay turn: an in-character reply in session_lang, with emotion
     and sound tags allowed."""
     style = ROLEPLAY_STYLE.format(
         target=LANG_NAMES.get(target_lang, target_lang),
         native=LANG_NAMES.get(native_lang, native_lang),
+        session=LANG_NAMES.get(session_lang, session_lang),
     )
     messages = [
         {"role": "system", "content": f"{system_prompt}\n{style}"},
