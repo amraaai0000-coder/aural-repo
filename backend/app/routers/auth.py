@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import secrets
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, ConfigDict
@@ -24,6 +25,7 @@ from app.services.auth_utils import (
     hash_password,
     verify_otp_code,
 )
+from app.services import storage
 from app.services.brevo import send_otp_email
 from app.services.chat import LANG_NAMES
 
@@ -441,22 +443,28 @@ async def upload_avatar(
             detail="File content does not match a supported image format (jpg, jpeg, png, webp)",
         )
 
-    AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"{current_user.id}_{uuid.uuid4().hex}{detected_ext}"
-    dest = AVATAR_UPLOAD_DIR / filename
-    dest.write_bytes(content)
-
     old_url = current_user.avatar_url or ""
-    avatar_url = f"/uploads/avatars/{filename}"
+    use_s3 = storage.enabled()
+    if use_s3:
+        await asyncio.to_thread(storage.put, f"avatars/{filename}", content)
+        avatar_url = f"/api/auth/avatar/{filename}"
+    else:
+        AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        dest = AVATAR_UPLOAD_DIR / filename
+        dest.write_bytes(content)
+        avatar_url = f"/uploads/avatars/{filename}"
+
     current_user.avatar_url = avatar_url
     db.add(current_user)
     try:
         db.commit()
     except Exception:
-        dest.unlink(missing_ok=True)
+        if not use_s3:
+            dest.unlink(missing_ok=True)
         raise
 
-    if old_url.startswith("/uploads/avatars/"):
+    if old_url.startswith("/uploads/avatars/") and not use_s3:
         old_name = Path(old_url).name
         old_path = AVATAR_UPLOAD_DIR / old_name
         if (
@@ -470,3 +478,25 @@ async def upload_avatar(
                 pass
 
     return {"avatar_url": avatar_url}
+
+
+@router.get("/avatar/{filename}")
+async def get_avatar(filename: str):
+    """Serve a stored avatar image from S3."""
+    if not storage.enabled() or "/" in filename or ".." in filename:
+        raise HTTPException(status_code=404, detail="avatar not found")
+    data = await asyncio.to_thread(storage.get, f"avatars/{filename}")
+    if data is None:
+        raise HTTPException(status_code=404, detail="avatar not found")
+    lower = filename.lower()
+    if lower.endswith(".png"):
+        media_type = "image/png"
+    elif lower.endswith(".webp"):
+        media_type = "image/webp"
+    else:
+        media_type = "image/jpeg"
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
