@@ -118,7 +118,9 @@ ROLEPLAY_STYLE = (
     "Reply ONLY in {session}. Correct mistakes only in {target}: if the learner's last "
     "message was in {target} and has a mistake, start with one line giving the natural "
     "{target} version, then continue the scene. If the message was not in {target}, "
-    "do not translate or repeat it; just continue. Keep it short and simple."
+    "do not translate or repeat it; just continue. Keep it short and simple. "
+    "Put an emotion or sound tag only at the very start of the reply, never inside a "
+    "sentence, and write tags exactly as <happy> or [LAUGH], never as [/happy]."
 )
 
 

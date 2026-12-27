@@ -150,13 +150,14 @@ async def _understand(expected: str, phrase_en: str, said: str, target_lang: str
         raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
     intent, probability = result["intent"], result["intent_p"]
     if intent is None or probability < settings.prism_threshold:
-        return "unclear", None, probability
+        # There are words, so the learner spoke; only an empty transcript is unclear.
+        return "other_speech", None, probability
     if intent != "attempt":
         return intent, None, probability
     if not expected:
         return "other_speech", None, probability
     if result["grade"] is None or result["grade_p"] < settings.prism_threshold:
-        return "unclear", None, result["grade_p"]
+        return "attempt", "wrong", result["grade_p"]
     return "attempt", result["grade"], result["grade_p"]
 
 
