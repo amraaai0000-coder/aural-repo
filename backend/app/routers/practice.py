@@ -1,4 +1,5 @@
 import json
+import struct
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -356,6 +357,53 @@ def _dictate_vocabulary(expected_phrase: str) -> list[dict]:
     return [{"word": word} for word in words[:40]]
 
 
+FALLBACK_CHUNK_SECONDS = 25
+
+
+def _split_wav(audio: bytes, seconds: int = FALLBACK_CHUNK_SECONDS) -> list[bytes]:
+    """Cut a WAV into valid WAV files of at most this length. Anything that is
+    not a readable WAV is returned unchanged, as one piece."""
+    if len(audio) < 12 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return [audio]
+    fmt = data = None
+    offset = 12
+    while offset + 8 <= len(audio):
+        tag = audio[offset:offset + 4]
+        size = struct.unpack_from("<I", audio, offset + 4)[0]
+        body = offset + 8
+        if tag == b"fmt ":
+            fmt = audio[body:body + size]
+        elif tag == b"data":
+            # Streaming recorders may leave the size as 0 or too large.
+            data = audio[body:body + size] if size else audio[body:]
+            break
+        offset = body + size + size % 2
+    if fmt is None or len(fmt) < 16 or not data:
+        return [audio]
+    channels, rate = struct.unpack_from("<HI", fmt, 2)
+    bits = struct.unpack_from("<H", fmt, 14)[0]
+    frame = channels * ((bits + 7) // 8)
+    step = seconds * rate * frame
+    if step <= 0:
+        return [audio]
+    if len(data) <= step:
+        return [audio]
+    fmt_chunk = b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"\0" * (len(fmt) % 2)
+    pieces = []
+    for start in range(0, len(data), step):
+        part = data[start:start + step]
+        body = b"WAVE" + fmt_chunk + b"data" + struct.pack("<I", len(part)) + part + b"\0" * (len(part) % 2)
+        pieces.append(b"RIFF" + struct.pack("<I", len(body)) + body)
+    return pieces
+
+
+def _rest_transcript(result: dict) -> str:
+    transcripts = result.get("transcripts") or []
+    if transcripts and isinstance(transcripts, list):
+        return transcripts[0].get("transcript", "") if isinstance(transcripts[0], dict) else ""
+    return result.get("transcript", "")
+
+
 @router.post("/stt")
 async def practice_stt(
     file: UploadFile = File(...),
@@ -365,7 +413,8 @@ async def practice_stt(
 ):
     """Turn the learner's clip into finished text with Sarvam Dictate.
 
-    Falls back to the saaras REST endpoint if Dictate fails.
+    Falls back to the saaras REST endpoint if Dictate fails, sending long WAV
+    audio in pieces of at most 25 seconds.
     """
     audio = await file.read()
     if not audio:
@@ -382,15 +431,14 @@ async def practice_stt(
         return {"transcript": text, "raw": result}
     except Exception:
         pass
+    results = []
     try:
-        result = await stt_service.transcribe_rest(
-            audio, language_code=language_code, mode="codemix"
-        )
+        for piece in _split_wav(audio):
+            results.append(await stt_service.transcribe_rest(
+                piece, language_code=language_code, mode="codemix"
+            ))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"stt failed: {exc}")
-    transcripts = result.get("transcripts") or []
-    if transcripts and isinstance(transcripts, list):
-        transcript = transcripts[0].get("transcript", "") if isinstance(transcripts[0], dict) else ""
-    else:
-        transcript = result.get("transcript", "")
-    return {"transcript": transcript, "raw": result}
+    texts = (_rest_transcript(result) for result in results)
+    transcript = " ".join(text.strip() for text in texts if text and text.strip())
+    return {"transcript": transcript, "raw": results[0] if len(results) == 1 else {"chunks": results}}
