@@ -73,3 +73,33 @@ async def transcribe_rest(
     resp = await http.client.post(STT_REST_URL, headers=headers, files=files, data=data)
     resp.raise_for_status()
     return resp.json()
+
+
+async def dictate_clip(
+    audio: bytes,
+    language_code: str | None = None,
+    mode: str = "codemix",
+    vocabulary: list[dict] | None = None,
+    filename: str = "audio.wav",
+) -> dict:
+    """Turn a clip of up to 30 seconds into finished text with Sarvam Dictate.
+
+    Returns the Dictate response: text (finished), transcript (raw),
+    corrections, degraded and usage.
+    """
+    headers = {"api-subscription-key": settings.sarvam_api_key}
+    files = {"file": (filename, audio)}
+    data: dict[str, str] = {"mode": mode, "model": settings.dictate_model}
+    if language_code:
+        data["language_code"] = language_code
+    if vocabulary:
+        data["vocabulary"] = json.dumps(vocabulary)
+    resp = await http.client.post(
+        settings.dictate_url,
+        headers=headers,
+        files=files,
+        data=data,
+        timeout=settings.dictate_timeout,
+    )
+    resp.raise_for_status()
+    return resp.json()

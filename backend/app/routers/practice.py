@@ -346,16 +346,42 @@ async def practice_tts(
     )
 
 
+def _dictate_vocabulary(expected_phrase: str) -> list[dict]:
+    """Words of the expected phrase as Dictate vocabulary entries."""
+    words: list[str] = []
+    for raw in (expected_phrase or "").split():
+        word = raw.strip(".,!?;:\"'()")
+        if len(word) >= 3 and word not in words:
+            words.append(word)
+    return [{"word": word} for word in words[:40]]
+
+
 @router.post("/stt")
 async def practice_stt(
     file: UploadFile = File(...),
     language_code: str = Form("unknown"),
+    expected_phrase: str = Form(""),
     current_user: User = Depends(get_current_user),
 ):
-    """Transcribe an uploaded audio file with the saaras REST endpoint."""
+    """Turn the learner's clip into finished text with Sarvam Dictate.
+
+    Falls back to the saaras REST endpoint if Dictate fails.
+    """
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="empty audio upload")
+    lang = "" if language_code in ("", "unknown") else language_code
+    try:
+        result = await stt_service.dictate_clip(
+            audio,
+            language_code=lang or None,
+            mode="codemix",
+            vocabulary=_dictate_vocabulary(expected_phrase) or None,
+        )
+        text = (result.get("text") or result.get("transcript") or "").strip()
+        return {"transcript": text, "raw": result}
+    except Exception:
+        pass
     try:
         result = await stt_service.transcribe_rest(
             audio, language_code=language_code, mode="codemix"

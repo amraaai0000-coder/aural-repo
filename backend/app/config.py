@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./aural.db"
 
     stt_model: str = "saaras:v4"
+    dictate_url: str = "https://api.sarvam.ai/v2/dictate"
+    dictate_model: str = "dictate-v1-2026-11-05"
+    dictate_timeout: float = 20.0
     prism_url: str = "https://api.sarvam.ai/v2/systemone"
     prism_model: str = "sarvam-prism"
     llm_base_url: str = "https://api.sarvam.ai/v1"
