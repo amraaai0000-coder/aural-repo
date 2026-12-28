@@ -74,6 +74,7 @@ class User(Base):
     native_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     target_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     theme_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="dark")
+    font_style: Mapped[str] = mapped_column(String(16), nullable=False, default="noto_serif")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

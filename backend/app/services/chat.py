@@ -1,6 +1,8 @@
+import asyncio
 import json
 import re
-
+import time
+from pathlib import Path
 
 from app.config import settings
 from app.services import http
@@ -12,6 +14,7 @@ LANG_NAMES = {
 }
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
+GRAMMAR_DIR = Path(__file__).resolve().parent.parent / "data" / "grammar"
 
 
 def _headers() -> dict:
@@ -25,8 +28,10 @@ def _content(resp_json: dict) -> str:
     return choices[0].get("message", {}).get("content", "")
 
 
-async def _chat(messages: list[dict], temperature: float = 0.6, timeout: float | None = None) -> str:
-    payload = {"model": settings.llm_model, "messages": messages, "temperature": temperature, "max_tokens": 600}
+async def _chat(
+    messages: list[dict], temperature: float = 0.6, timeout: float | None = None, max_tokens: int = 600
+) -> str:
+    payload = {"model": settings.llm_model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
     url = f"{settings.llm_base_url}/chat/completions"
     resp = await http.client.post(
         url, json=payload, headers=_headers(), timeout=timeout or settings.roleplay_timeout
@@ -49,35 +54,71 @@ def _parse_practice_json(raw: str) -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {k: str(data.get(k) or "").strip() for k in ("narration", "target_phrase_en", "scene")}
+    out = {
+        k: str(data.get(k) or "").strip()
+        for k in ("corrected", "meaning_native", "explanation", "next_phrase_en", "scene")
+    }
+    example = data.get("example") if isinstance(data.get("example"), dict) else {}
+    out["example"] = {k: str(example.get(k) or "").strip() for k in ("present", "past", "future")}
+    return out
 
 
-PRACTICE_SYSTEM = (
-    "You are a language coach in a speaking practice app. Reply with strict JSON "
-    "only: {\"narration\": string, \"target_phrase_en\": string, \"scene\": string}. "
-    "No markdown, no code fences, no emotion or sound tags, nothing outside the JSON "
-    "object. \"narration\" is ONE short sentence, at most 15 to 18 words, in the "
-    "learner's native language. Use easy everyday spoken words, no difficult words "
-    "and no grammar terms. Speak directly, like \"Sahi hai!\" or \"Thoda badal ke "
-    "bolo\" in the learner's language. Correct only once, with a tiny example of the "
-    "fix and no long explanation. This length limit applies to every task, even if "
-    "the task asks for more. Never repeat the next phrase inside narration. "
-    "\"target_phrase_en\" is the natural English phrasing of a new phrase for the "
-    "learner to say, or an empty string when told to keep the current phrase. "
-    "\"scene\" names the current situation in a few English words. You only see "
-    "text, so never comment on how the learner sounds."
-)
+def load_grammar(lang: str) -> str:
+    """Grammar notes of one language, or "" when there are none."""
+    if lang not in LANG_NAMES:
+        return ""
+    try:
+        return (GRAMMAR_DIR / f"{lang}.md").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+PRACTICE_SYSTEM = """You are a grammar and sentence coach in a speaking practice app.
+The learner speaks {native} and is learning {target}.
+
+Six rules:
+1. A question gets a direct answer. "Which verb is it?" means: give the verb, its root form and its tense. No praise and no new sentence.
+2. Correct the learner's OWN sentence, in the shape "you said -> correct sentence -> why". Never replace it with a sentence of your own.
+3. When they are right, do not just say "well done": name the grammar that was right.
+4. Every new sentence gets a breakdown in easy words: subject, verb, tense and word order.
+5. Give one similar example in present, past and future, and say briefly what changed in each.
+6. The learner is in control. Stay on the current sentence until they try it or say "next". Never move on by yourself.
+
+Correction rules:
+- Keep as many of the learner's own words as you can; change only what is wrong.
+- Natural spoken and casual forms are correct. Do not call them mistakes.
+- You only see speech-to-text, so never comment on pronunciation, spelling or punctuation.
+- NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
+
+Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
+{{"corrected": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string}}
+- corrected: the correct sentence in {target}, in its own script. It is spoken first.
+- meaning_native: only the plain meaning of corrected, in {native}.
+- explanation: in {native}, easy everyday words, at most 60 words. Say the {target} words, what they mean and the grammar. It is spoken after corrected.
+- example: three {target} sentences, or empty strings when the task asks for none.
+- next_phrase_en: English, only when the task asks for it, otherwise "".
+- scene: the situation in 2 to 4 English words."""
 
 _TASKS = {
-    "advance": "The learner said it correctly. Praise briefly and give the next natural line of the same scene.",
-    "retry_close": "Same meaning but a small grammar or article error. Give ONE correction and ask them to say the same phrase again. Keep the current phrase.",
-    "retry_wrong": "The meaning changed or a key part is missing. Correct it and ask them to say the same phrase again. Keep the current phrase.",
-    "easier": "The learner has missed this phrase twice. Correct kindly and give a shorter, easier phrase in the same scene.",
-    "help": "The learner asked a question or asked for help. Answer it in one or two sentences, then ask them to say the current phrase. Keep the current phrase.",
-    "help_first": "The learner asked a question or asked for help. Answer it in one or two sentences and give a first easy phrase.",
-    "new_topic": "The learner said something else. Accept it and give a phrase on that topic. If they spoke {native}, the new phrase must be the English form of what they meant.",
+    "correct": "The learner said the current sentence correctly. corrected is the current sentence. explanation names the grammar they got right and says they can ask a question or say next. next_phrase_en is empty.",
+    "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. explanation: you said ..., the correct form is ..., because ... . Ask them to try again. next_phrase_en is empty.",
+    "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. explanation: you said ..., the correct form is ..., because ... . Ask them to try again. next_phrase_en is empty.",
+    "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. explanation: what they said, the correct sentence and why; if nothing was wrong, say which grammar is right. next_phrase_en is the English meaning of corrected.",
+    "question": "The learner asked a question about the current sentence or the language. Answer it directly in explanation. No praise and no new sentence. corrected and next_phrase_en are empty, example strings are empty.",
+    "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form, explanation breaks it down.",
 }
-NEW_PHRASE_TASKS = {"advance", "easier", "help_first", "new_topic"}
+NEW_PHRASE_TASKS = {"next"}
+CORRECTION_TASKS = {"close", "wrong", "own"}
+
+
+def _usable(task: str, data: dict) -> bool:
+    if not data.get("explanation"):
+        return False
+    if task in NEW_PHRASE_TASKS:
+        return bool(data.get("next_phrase_en"))
+    if task in CORRECTION_TASKS:
+        return bool(data.get("corrected") and data.get("meaning_native"))
+    return True
 
 
 async def generate_practice_turn(
@@ -85,34 +126,57 @@ async def generate_practice_turn(
     target_lang: str,
     task: str,
     said: str,
+    current_target: str = "",
+    corrected: str = "",
     current_en: str = "",
     scene: str = "",
     level_note: str = "",
     history: list[dict] | None = None,
     used: list[str] | None = None,
+    feedback: str = "",
+    deadline: float | None = None,
 ) -> dict | None:
-    """One coach reply. The caller decides whether the phrase repeats or changes.
-    Retries once on a failed or malformed reply, then returns None."""
+    """One coach reply. The caller decides whether the sentence repeats or changes.
+    Retries once on a failed or malformed reply, within the deadline, then
+    returns None."""
     native = LANG_NAMES.get(native_lang, native_lang)
     target = LANG_NAMES.get(target_lang, target_lang)
+    system = PRACTICE_SYSTEM.format(native=native, target=target)
+    notes = load_grammar(target_lang)
+    if notes:
+        system += f"\n\nGrammar notes for {target}:\n{notes}"
     prompt = (
-        f"The learner is practicing {target} and speaks {native}. Write narration ONLY in {native}. "
-        f"Scene: {scene or 'not chosen yet'}. Current phrase (English): {current_en!r}. "
-        f"Learner said: {said!r}. {_TASKS[task].format(native=native)} {level_note} "
-        f"A new phrase must not be one of: {used or []}."
+        f"Scene: {scene or 'not chosen yet'}. "
+        f"said (the learner's words): {said!r}. "
+        f"current_target (the sentence they heard): {current_target!r}. "
+        f"Its English form: {current_en!r}. "
+        f"corrected (already known, may be empty): {corrected!r}. "
+        f"{_TASKS[task].format(native=native, target=target)} {level_note} "
     )
+    if task in NEW_PHRASE_TASKS:
+        prompt += f"The new sentence must not be one of: {used or []}. "
+    if feedback:
+        prompt += feedback
     messages = [
-        {"role": "system", "content": PRACTICE_SYSTEM},
+        {"role": "system", "content": system},
         *(history or []),
         {"role": "user", "content": prompt},
     ]
     for _ in range(2):
+        limit = settings.coach_timeout
+        if deadline is not None:
+            limit = min(limit, deadline - time.monotonic())
+        if limit < 1:
+            break
         try:
-            data = _parse_practice_json(await _chat(messages, timeout=settings.coach_timeout))
+            raw = await asyncio.wait_for(
+                _chat(messages, timeout=limit, max_tokens=settings.practice_max_tokens), limit
+            )
         except Exception as exc:
-            print(f"coach call failed: {exc}")
+            print(f"coach call failed: {exc!r}")
             continue
-        if data.get("narration") and (task not in NEW_PHRASE_TASKS or data.get("target_phrase_en")):
+        data = _parse_practice_json(raw)
+        if _usable(task, data):
             return data
     return None
 

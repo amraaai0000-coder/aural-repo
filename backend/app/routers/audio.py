@@ -45,7 +45,10 @@ async def message_audio(
         text = (message.target_text or "").replace(" → ", " - ")
         parts, use_tags = [(text, lang)], True
     else:
-        parts = [(message.narration_text, session.native_lang), (message.target_text, session.target_lang)]
+        # Target sentence first, then the explanation; a question only gets the answer.
+        parts = [(message.target_text, session.target_lang), (message.narration_text, session.native_lang)]
+        if message.verdict == "question":
+            parts = parts[1:]
         use_tags = False
     parts = [(text, lang) for text, lang in parts if text]
     voice = body.voice_id or session.voice_id or settings.tts_speaker

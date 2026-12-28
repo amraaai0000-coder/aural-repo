@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import ChatSession, User
+from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -75,7 +76,7 @@ def get_session(
                 "id": m.id,
                 "sender": m.sender,
                 "narration_text": m.narration_text,
-                "target_text": m.target_text,
+                "target_text": strip_tags(m.target_text) if m.sender == "assistant" and m.target_text else m.target_text,
                 "target_en": m.target_en,
                 "verdict": m.verdict,
                 "audio_id": m.audio_id,

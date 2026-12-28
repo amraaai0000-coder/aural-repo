@@ -4,8 +4,9 @@ from app.services import http
 
 INTENTS = {
     "attempt": "The learner is trying to say the expected phrase, even with mistakes, in any script",
-    "help": "The learner asks a question or asks for help, in any language",
-    "other_speech": "Meaningful words that are neither an attempt nor a help request",
+    "own_sentence": "The learner says a sentence or words of their own, different from the expected phrase",
+    "question": "The learner asks about grammar, a word or its meaning, or asks for help, in any language",
+    "next": "The learner only asks to move on to the next sentence, for example says next or agla",
     "unclear": "No recognisable words",
 }
 GRADES = {

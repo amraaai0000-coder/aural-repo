@@ -54,9 +54,16 @@ class Settings(BaseSettings):
     # Below this top-choice probability the learner is asked to say it again.
     prism_threshold: float = 0.6
     prism_timeout: float = 6.0
-    coach_timeout: float = 8.0
+    coach_timeout: float = 12.0
     roleplay_timeout: float = 20.0
     translate_timeout: float = 5.0
+    # One /practice/turn (Prism, coach, translate and the retry) ends within this,
+    # leaving room for speech inside the app's 25 s.
+    practice_budget: float = 19.0
+    practice_retry_min: float = 6.0
+    # Back-translation similarity (0..1) below this asks the coach once more.
+    practice_match_threshold: float = 0.35
+    practice_max_tokens: int = 1200
 
     silence_ms: int = 600
     max_tts_chars: int = 490

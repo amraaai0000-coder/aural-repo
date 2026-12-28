@@ -31,6 +31,7 @@ def init_db() -> None:
             ("native_lang", "ALTER TABLE users ADD COLUMN native_lang VARCHAR(8) NULL"),
             ("target_lang", "ALTER TABLE users ADD COLUMN target_lang VARCHAR(8) NULL"),
             ("theme_mode", "ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'dark'"),
+            ("font_style", "ALTER TABLE users ADD COLUMN font_style VARCHAR(16) NOT NULL DEFAULT 'noto_serif'"),
         ),
         "chat_sessions": (
             ("session_lang", "ALTER TABLE chat_sessions ADD COLUMN session_lang VARCHAR(8) NULL"),

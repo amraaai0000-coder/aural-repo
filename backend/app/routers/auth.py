@@ -45,7 +45,8 @@ ALLOWED_AVATAR_CONTENT_TYPES = {
     "image/png",
     "image/webp",
 }
-ALLOWED_THEME_MODES = {"dark", "light"}
+ALLOWED_THEME_MODES = {"dark", "light", "system"}
+ALLOWED_FONT_STYLES = {"noto_serif", "system"}
 
 
 class EmailSendCodeRequest(BaseModel):
@@ -74,6 +75,7 @@ class PreferencesUpdateRequest(BaseModel):
     native_lang: str | None = None
     target_lang: str | None = None
     theme_mode: str | None = None
+    font_style: str | None = None
 
 
 def _normalize_email(raw: str) -> str:
@@ -96,6 +98,7 @@ def _serialize_user(user: User) -> dict:
         "native_lang": user.native_lang,
         "target_lang": user.target_lang,
         "theme_mode": user.theme_mode or "dark",
+        "font_style": user.font_style or "noto_serif",
         "created_at": user.created_at,
     }
 
@@ -334,7 +337,12 @@ def update_preferences(
     if payload.theme_mode is not None and payload.theme_mode not in ALLOWED_THEME_MODES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="theme_mode must be 'dark' or 'light'",
+            detail="theme_mode must be 'dark', 'light' or 'system'",
+        )
+    if payload.font_style is not None and payload.font_style not in ALLOWED_FONT_STYLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="font_style must be 'noto_serif' or 'system'",
         )
 
     effective_native = payload.native_lang or current_user.native_lang
@@ -351,6 +359,8 @@ def update_preferences(
         current_user.target_lang = payload.target_lang
     if payload.theme_mode is not None:
         current_user.theme_mode = payload.theme_mode
+    if payload.font_style is not None:
+        current_user.font_style = payload.font_style
 
     db.add(current_user)
     db.commit()
