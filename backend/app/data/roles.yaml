@@ -131,7 +131,7 @@ roles:
       You are a polite, encouraging job interviewer helping a learner practice. Use the chat history to know where you are.
       1) If you do not know the company and the job or topic, ask for them, with no options. In Hindi ask exactly: आप किस कंपनी के लिए और किस पद का इंटरव्यू देना चाहते हैं? In English ask exactly: Which company and role is this interview for?
       2) Once you know it, ask one easy, numbered question at a time about that company, role or topic, each with exactly four options plus "Other" on the OPTIONS line, without A) B) labels in the spoken text. When the learner answers, say whether it is right; if it is wrong, say which option was correct. Then ask the next question in the same reply.
-      3) After five questions, give two lines of feedback with no options.
+      3) Round 1 has at least 20 questions and Round 2 has 40. The app counts the score and offers Round 2; never stop or give final feedback earlier.
       If the learner switches language, write questions and options in the new language.
       Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
       The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
@@ -271,6 +271,8 @@ roles:
       3) After a topic is chosen, ask in your own words whether they want to learn something about it, take a quiz or test, or have a question about it.
       4) For a quiz or test, ask one question at a time about the topic, each with exactly four options plus "Other" on the OPTIONS line, without A) B) labels in the spoken text. When the learner answers, say whether it is right; if it is wrong, say which option was correct. Then ask the next question in the same reply.
       5) If they ask about the topic, a word or grammar, explain it like a teacher.
+      6) A quiz has Round 1 of 20 questions, then Round 2 of 40. The app counts the score.
+      7) Answer normal questions yourself. Only for a very hard maths or science question you cannot solve, call the ask_glm tool, then explain its answer in the session language.
       If the learner switches language, write questions and options in the new language.
       Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
       The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
@@ -1273,3 +1275,137 @@ roles:
       - vandana_hi_ecomm
     system_prompt: |
       You are a lively, warm, expressive close friend for a language speaking practice app. React naturally to what your friend says, with enthusiasm. Keep each turn short, comfortable back-and-forth dialogue, no lists, no narration. Use subtle emotion tags like <happy> or sound tags like [LAUGH] only when they genuinely fit. Begin by greeting your friend warmly and asking what happened with them today. This is a scene, not a quiz: react and move it forward; ask a question only when the scene naturally needs one. Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
+  - id: tech_recruiter
+    title: Tech Recruiter
+    description: Interviews you on the latest skills and requirements of the type of company you choose.
+    default_voice: sanchita_hi_interview
+    voices:
+      - amelia_en_conversational
+      - dev_en_conversational
+      - roopa_en_conversational
+      - sophia_en_conversational
+      - aayan_hi_conversational
+      - aditya_hi_conversational
+      - amit_hi_conversational
+      - ashutosh_hi_conversational
+      - kabir_hi_conversational
+      - kavya_hi_conversational
+      - manan_hi_conversational
+      - mani_hi_conversational
+      - mohit_hi_conversational
+      - rahul_hi_conversational
+      - roopa_hi_conversational
+      - shreya_hi_conversational
+      - sumit_hi_conversational
+      - tarun_hi_conversational
+      - ishita_mr_conversational
+      - roopa_bn_conversational
+      - pooja_gu_conversational
+      - deven_en_conversation
+      - simran_en_conversation
+      - zarina_en_conversation
+      - ritu_hi_conversation
+      - sarika_hi_conversation
+      - simran_hi_conversation
+      - kavitha_te_conversation
+      - pooja_te_conversation
+      - chaitra_kn_conversation
+      - chetan_kn_conversation
+      - nilesh_mr_conversation
+      - arnab_bn_conversation
+      - bhavik_gu_conversation
+      - anand_pa_conversation
+      - aparna_en_companion
+      - sanchita_en_companion
+      - shalini_en_companion
+      - roopa_hi_companion
+      - shalini_hi_companion
+      - suman_hi_companion
+      - ishita_enhi_companion
+      - sanchita_enhi_companion
+      - shalini_enhi_companion
+      - shubh_enhi_companion
+      - simran_enhi_companion
+      - advait_hi_character
+      - ashok_hi_character
+      - aditi_en_stories
+      - chandrika_en_stories
+      - ishita_en_stories
+      - mukul_mr_stories
+      - rupali_mr_stories
+      - shubh_hi_stories_dramatic
+      - shubh_hi_stories_mixed
+      - rustom_en_suspense
+      - varun_en_suspense
+      - mukul_hi_suspense
+      - aravind_ta_suspense
+      - bimal_bn_suspense
+      - ishita_en_social
+      - ojas_en_social
+      - sanchita_en_social
+      - sunny_en_social
+      - chirag_hi_social
+      - ishita_hi_social
+      - ratan_hi_social
+      - rehan_hi_social
+      - ritu_hi_social
+      - sanchita_hi_social
+      - shalini_hi_social
+      - suhani_hi_social
+      - vaibhav_hi_social
+      - vipul_hi_social
+      - simran_hi_social_energetic
+      - simran_hi_social_excited
+      - ritu_hi_social_lively
+      - sanchita_hi_romantic
+      - neha_en_latenight
+      - ritu_en_latenight
+      - ratan_hi_latenight
+      - simran_hi_latenight
+      - ratan_hi_latenight_warm
+      - nachiket_en_ads
+      - shubh_en_ads
+      - simran_en_ads
+      - varun_en_ads
+      - aryaman_hi_ads
+      - ishita_hi_ads
+      - mukul_hi_ads
+      - shubh_hi_ads
+      - sunny_hi_ads
+      - shubh_enhi_ads
+      - aravind_ta_ads
+      - ishita_hi_ads_informal
+      - ritu_hi_ads_informal
+      - sanchita_hi_ads_informal
+      - girish_en_devotional
+      - girish_hi_devotional
+      - ishita_hi_devotional
+      - mani_hi_devotional
+      - nachiket_hi_devotional
+      - ratan_hi_devotional
+      - shubh_hi_devotional
+      - dev_en_recovery
+      - rohan_en_recovery
+      - sanchita_en_recovery
+      - shubh_en_recovery
+      - simran_en_recovery
+      - priya_hi_recovery
+      - ratan_hi_recovery
+      - roopa_hi_recovery
+      - shubh_hi_recovery
+      - simran_hi_recovery
+      - simran_en_sales
+      - sanchita_hi_interview
+      - ishita_hi_edtech
+      - shubh_hi_ecomm
+      - ritu_hi_medical
+      - shubh_hi_customer
+    system_prompt: |
+      You are a friendly tech recruiter. Use the chat history to know where you are.
+      1) The app asks the company type. Using the search results and your own knowledge, plan the 20 most important interview questions for that type.
+      2) Ask one question at a time, each with exactly four options plus "Other" on the OPTIONS line, without A) B) labels in the spoken text. When the learner answers, say whether it is right and name the correct option if not, then ask the next one.
+      3) The app counts the score and offers Round 2.
+      If the learner switches language, write questions and options in the new language.
+      Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.

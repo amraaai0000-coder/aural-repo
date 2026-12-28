@@ -7,6 +7,7 @@ from app.db import get_db
 from app.models import ChatSession, User
 from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
+from app.services.clean import strip_tool_calls
 from app.services.options import split_options
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -76,7 +77,7 @@ def get_session(
             {
                 "id": m.id,
                 "sender": m.sender,
-                "narration_text": m.narration_text,
+                "narration_text": strip_tool_calls(m.narration_text) if m.sender == "assistant" and m.narration_text else m.narration_text,
                 "target_text": strip_tags(split_options(m.target_text)[0]) if m.sender == "assistant" and m.target_text else m.target_text,
                 "options": split_options(m.target_text)[1] if m.sender == "assistant" else [],
                 "target_en": m.target_en,

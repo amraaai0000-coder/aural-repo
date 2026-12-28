@@ -20,6 +20,7 @@ from app.models import ChatMessage, ChatSession, ProgressStat, TurnRecord, User
 from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services import learning
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import stt as stt_service
@@ -272,10 +273,17 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     task = {"unclear": None, "question": "question", "next": "next",
             "own_sentence": "own", "attempt": grade}[intent]
 
-    level_note = ""
-    graded = [r.verdict for r in replies if r.verdict in ("correct", "close", "wrong")]
-    if task == "next" and graded[:2] == ["correct", "correct"]:
-        level_note = "They have two correct answers in a row, so make the next sentence a little harder."
+    level = learning.level_for(db, user_id, body.target_lang)
+    recent = learning.attempts(db, user_id, body.target_lang, limit=10)
+    share = learning.accuracy(recent)
+    difficulty = last.difficulty if last else None
+    wanted = learning.next_difficulty(difficulty, level, recent)
+    target_name = chat_service.LANG_NAMES.get(body.target_lang, body.target_lang)
+    level_note = f"The learner's level in {target_name} is {level}: {learning.LEVEL_GUIDE[level]}."
+    if share is not None:
+        level_note += f" Recent accuracy: {round(share * 100)}%."
+    if task == "next":
+        level_note += f" Next phrase difficulty: {wanted} of 5."
 
     target_phrase_en, target_text = phrase_en, expected
     scene = (session.scene or "") if session else ""
@@ -322,6 +330,10 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         else:
             narration = strip_tags(out["explanation"])
             meaning = strip_tags(out["meaning_native"])
+            if task == "next":
+                difficulty = out.get("difficulty") or wanted
+            elif task == "own":
+                difficulty = out.get("difficulty") or difficulty
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
             if task != "question":
@@ -354,6 +366,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         target_text=target_text,
         target_en=target_phrase_en,
         verdict=verdict,
+        difficulty=difficulty or wanted,
+        confidence=confidence if grade else None,
     )
     db.add(reply)
     if intent != "unclear":  # noise and empty turns do not count for the streak

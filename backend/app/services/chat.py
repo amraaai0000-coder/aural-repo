@@ -6,6 +6,8 @@ from pathlib import Path
 
 from app.config import settings
 from app.services import http
+from app.services.clean import strip_tool_calls
+from app.services.learning import LEVEL_GUIDE
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -37,7 +39,39 @@ async def _chat(
         url, json=payload, headers=_headers(), timeout=timeout or settings.roleplay_timeout
     )
     resp.raise_for_status()
-    return _content(resp.json())
+    return strip_tool_calls(_content(resp.json()) or "")
+
+
+async def _chat_with_tools(messages: list[dict], tools: list[dict], handlers: dict) -> str:
+    """Function calling: at most one round of tools, then a plain answer."""
+    url = f"{settings.llm_base_url}/chat/completions"
+    try:
+        resp = await http.client.post(
+            url,
+            json={"model": settings.llm_model, "messages": messages, "temperature": 0.6,
+                  "max_tokens": 600, "tools": tools, "tool_choice": "auto"},
+            headers=_headers(),
+            timeout=settings.roleplay_timeout,
+        )
+        resp.raise_for_status()
+        message = resp.json()["choices"][0]["message"]
+        calls = message.get("tool_calls") or []
+        if not calls:
+            text = strip_tool_calls(message.get("content") or "")
+            return text or await _chat(messages)
+        follow = [*messages, {"role": "assistant", "content": message.get("content") or "", "tool_calls": calls}]
+        for call in calls:
+            try:
+                function = call["function"]
+                result = await handlers[function["name"]](**json.loads(function.get("arguments") or "{}"))
+            except Exception as exc:
+                print(f"tool call failed: {exc!r}")
+                result = "The tool is not available. Answer from your own knowledge."
+            follow.append({"role": "tool", "tool_call_id": call.get("id"), "content": result})
+        return await _chat(follow)
+    except Exception as exc:
+        print(f"tool turn failed, answering without tools: {exc!r}")
+        return await _chat(messages)
 
 
 def _parse_practice_json(raw: str) -> dict:
@@ -59,6 +93,10 @@ def _parse_practice_json(raw: str) -> dict:
         for k in ("corrected", "meaning_native", "explanation", "next_phrase_en", "scene")
     }
     example = data.get("example") if isinstance(data.get("example"), dict) else {}
+    try:
+        out["difficulty"] = min(5, max(1, int(data.get("difficulty"))))
+    except (TypeError, ValueError):
+        out["difficulty"] = None
     out["example"] = {k: str(example.get(k) or "").strip() for k in ("present", "past", "future")}
     return out
 
@@ -91,13 +129,15 @@ Correction rules:
 - NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
-{{"corrected": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string}}
+{{"corrected": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
 - corrected: the correct sentence in {target}, in its own script. It is spoken first.
 - meaning_native: only the plain meaning of corrected, in {native}.
 - explanation: in {native}, easy everyday words, at most 60 words. Say the {target} words, what they mean and the grammar. It is spoken after corrected.
-- example: three {target} sentences, or empty strings when the task asks for none.
+- example: three {target} sentences, or empty strings when the task asks for none. After each sentence add its pronunciation in {native} script in round brackets, then its {native} meaning.
+- In explanation, right after every {target} word or sentence, add its pronunciation in {native} script in round brackets, then its {native} meaning. Pronunciation is never in Latin letters unless {native} is English. Brackets do not count towards the word limit. corrected stays plain {target}, without brackets.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
-- scene: the situation in 2 to 4 English words."""
+- scene: the situation in 2 to 4 English words.
+- difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
 
 _TASKS = {
     "correct": "The learner said the current sentence correctly. corrected is the current sentence. explanation names the grammar they got right and says they can ask a question or say next. next_phrase_en is empty.",
@@ -212,6 +252,10 @@ async def generate_roleplay_turn(
     session_lang: str,
     history: list[dict] | None = None,
     quiz: bool = False,
+    level: str = "beginner",
+    extra: str = "",
+    tools: list[dict] | None = None,
+    handlers: dict | None = None,
 ) -> str:
     """One roleplay turn: an in-character reply in session_lang, with emotion
     and sound tags allowed."""
@@ -222,9 +266,17 @@ async def generate_roleplay_turn(
     )
     if quiz:
         style += "\n" + QUIZ_STYLE.format(session=LANG_NAMES.get(session_lang, session_lang))
+    style += (
+        f"\nThe learner's level in {LANG_NAMES.get(target_lang, target_lang)} is {level}: match the "
+        f"difficulty of your questions and replies ({LEVEL_GUIDE.get(level, '')})."
+    )
+    if extra:
+        style += "\n" + extra
     messages = [
         {"role": "system", "content": f"{system_prompt}\n{style}"},
         *(history or []),
         {"role": "user", "content": user_utterance},
     ]
+    if tools:
+        return await _chat_with_tools(messages, tools, handlers or {})
     return await _chat(messages)

@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     practice_match_threshold: float = 0.35
     practice_max_tokens: int = 1200
 
+    tavily_api_key: str = ""
+    tavily_timeout: float = 8.0
+    # GLM 5.3 runs on Sarvam Token Factory: the same Sarvam API key, V2 endpoint.
+    token_factory_base_url: str = "https://api.sarvam.ai/v2"
+    glm_model: str = "glm5.3"
+    glm_timeout: float = 40.0
+
     silence_ms: int = 600
     max_tts_chars: int = 490
     cors_origins: str = "*"

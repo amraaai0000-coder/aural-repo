@@ -12,11 +12,14 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import ChatMessage, ChatSession, ProgressStat, User
 from app.routers.voices import load_voices
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services import glm, learning, quiz as quiz_service, research as research_service
+from app.services.clean import strip_tool_calls
 from app.services.options import (
     plain_question,
     question_number,
@@ -27,10 +30,15 @@ from app.services.options import (
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import tts as tts_service
+from app.services import translate as translate_service
 
 router = APIRouter(prefix="/api/roleplay", tags=["roleplay"])
 
-QUIZ_ROLES = ("teacher_tutor", "job_interview")
+QUIZ_ROLES = ("teacher_tutor", "job_interview", "tech_recruiter")
+COMPANY_TYPES = [
+    "Software / IT Services", "Software Product (SaaS)", "AI / ML", "Semiconductor", "Deep Tech",
+    "Electronics / Hardware", "Telecom", "Cybersecurity", "Cloud / Data", "Fintech", "E-commerce",
+]
 ROLES_PATH = Path(__file__).resolve().parent.parent / "data" / "roles.yaml"
 
 
@@ -155,6 +163,41 @@ def _bump_roleplay(db: Session, user_id: str, target_lang: str) -> None:
     row.turns_count += 1
 
 
+def _tool(name: str, description: str, argument: str) -> dict:
+    return {"type": "function", "function": {
+        "name": name,
+        "description": description,
+        "parameters": {"type": "object", "properties": {argument: {"type": "string"}}, "required": [argument]},
+    }}
+
+
+async def _verdict(check: str) -> str | None:
+    """Fallback when the model judged an answer but left out RESULT."""
+    try:
+        result = await prism_service._decide(f'A quiz teacher said: "{check}"', {
+            "v": prism_service._choice("What did the teacher say about the learner's answer?", {
+                "right": "The answer was right",
+                "wrong": "The answer was wrong",
+                "none": "No answer was judged",
+            })})
+    except Exception as exc:
+        print(f"verdict check failed: {exc!r}")
+        return None
+    choice = result["v"][0]
+    return choice if choice in ("right", "wrong") else None
+
+
+def _question_pending(db: Session, session_id: str) -> bool:
+    stored = db.scalars(
+        select(ChatMessage.target_text)
+        .where(ChatMessage.session_id == session_id, ChatMessage.sender == "assistant")
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    ).first()
+    text, options = split_options(stored or "")
+    return bool(options and question_number(text))
+
+
 @router.get("/roles")
 def get_roles(current_user: User = Depends(get_current_user)):
     """Return the full roleplay role catalog."""
@@ -203,7 +246,7 @@ _TAGS = re.compile(r"<[^<>\n]*>|\[[^\[\]\n]*\]", re.IGNORECASE)
 
 def strip_tags(text: str) -> str:
     """Remove <happy> and [LAUGH] style tags from text shown on screen."""
-    return re.sub(r"[ \t]{2,}", " ", _TAGS.sub("", text or "")).strip()
+    return re.sub(r"[ \t]{2,}", " ", _TAGS.sub("", strip_tool_calls(text))).strip()
 
 
 def _reply(
@@ -280,7 +323,7 @@ async def roleplay_turn(
         session = db.get(ChatSession, body.session_id)
         if session is None or session.client_id != user_id:
             raise HTTPException(status_code=404, detail="session not found")
-        history = _recent_history(db, session.id, limit=30 if body.role_id == "job_interview" else 12)
+        history = _recent_history(db, session.id, limit=60 if body.role_id in QUIZ_ROLES else 12)
         while history and history[0]["role"] == "assistant":
             history.pop(0)
 
@@ -314,8 +357,60 @@ async def roleplay_turn(
             session_lang = native if switch == "native" else target
 
     reply_lang = native if reply_text else (session_lang or target)
-    quiz = body.role_id in QUIZ_ROLES and not reply_text
-    if not reply_text:
+    recruiter = body.role_id == "tech_recruiter"
+    stored = session.research if session else None
+    research = stored
+    if recruiter and session and not reply_text:
+        data = research_service.load(stored)
+        if stored is None and session.session_lang == "":  # language just chosen
+            research = ""
+            question = (
+                "आप किस तरह की कंपनी के लिए तैयारी करना चाहते हैं?" if reply_lang == "hi-IN"
+                else "Which type of company are you preparing for?"
+            )
+            if reply_lang not in ("hi-IN", "en-IN"):
+                try:
+                    question = await translate_service.translate_text(question, "en-IN", reply_lang)
+                except Exception as exc:
+                    print(f"translation failed: {exc!r}")
+            reply_text = with_options(question, COMPANY_TYPES)
+        elif stored == "" or (data and not data.get("results")):
+            company = data.get("type") or body.user_text.strip()
+            research = research_service.dump(company, await research_service.search(company))
+            if stored == "":
+                history = []
+                utterance = f"(The learner chose the company type: {company}. Ask the first question.)"
+    fixed = bool(reply_text)
+    quiz = body.role_id in QUIZ_ROLES and not fixed
+
+    round_no = (session.quiz_round if session else None) or 1
+    answered = (session.quiz_answered if session else None) or 0
+    right = (session.quiz_right if session else None) or 0
+    first_right = (session.quiz_first_right if session else None) or 0
+    pending = quiz and session is not None and _question_pending(db, session.id)
+
+    if not fixed:
+        extra, tools, handlers = "", [], {}
+        if quiz:
+            extra = quiz_service.note(round_no, answered, right, first_right)
+        if body.role_id == "teacher_tutor":
+            tools.append(_tool("ask_glm", "Solve a very hard maths or science question.", "question"))
+            handlers["ask_glm"] = glm.ask_glm
+        if recruiter and research:
+            extra += "\n" + research_service.prompt_block(research_service.load(research))
+
+            async def change_company(company_type: str) -> str:
+                nonlocal research, round_no, answered, right, pending
+                current = research_service.load(research)
+                if company_type.strip().casefold() != str(current.get("type", "")).casefold():
+                    research = research_service.dump(company_type, await research_service.search(company_type))
+                    round_no, answered, right, pending = 1, 0, 0, False
+                return research_service.prompt_block(research_service.load(research))
+
+            tools.append(_tool(
+                "research_company_type",
+                "Only when the learner asks to switch to a different company type.", "company_type"))
+            handlers["research_company_type"] = change_company
         try:
             reply_text = await chat_service.generate_roleplay_turn(
                 system_prompt=role["system_prompt"],
@@ -325,11 +420,23 @@ async def roleplay_turn(
                 session_lang=reply_lang,
                 history=history,
                 quiz=quiz,
+                level=learning.level_for(db, user_id, target),
+                extra=extra,
+                tools=tools or None,
+                handlers=handlers,
             )
         except HTTPException:
             raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
+
+    result = None
+    if quiz:
+        reply_text, result = quiz_service.take_result(reply_text)
+        if result is None and pending and answered < quiz_service.ROUND_SIZE[round_no]:
+            check_text = split_quiz(split_options(reply_text)[0])[0]
+            if check_text:
+                result = await _verdict(check_text)
 
     if session is not None:
         db.refresh(session)
@@ -346,17 +453,36 @@ async def roleplay_turn(
         session.voice_id = voice_id
         session.session_lang = session_lang
         session.ended_at = None  # continued later from history
+    session.research = research
 
     feedback = ""
     if quiz:
         spoken, options = split_options(reply_text)
         check, question = split_quiz(spoken)
-        if question and options:
+        size = quiz_service.ROUND_SIZE[round_no]
+        finished = False
+        if pending and result and answered < size:
+            answered += 1
+            right += result == "right"
+            finished = answered == size
+        if finished:
+            text, choices = quiz_service.summary(reply_lang, round_no, right, answered)
+            if round_no == 1:
+                first_right = right
+            feedback, reply_text = check, with_options(text, [*choices])
+        elif question and options:
+            if answered >= size:  # the learner accepted the next round
+                round_no, answered, right = 2 if round_no == 1 else 1, 0, 0
             question = plain_question(question)
             number = _next_number(db, session.id, question)
             feedback, reply_text = check, with_options(f"{number}) {question}", options)
-        elif check or question:  # only a check, or a question without choices
-            reply_text = with_options(f"{check} {question}".strip(), options)
+        else:
+            if options:  # a subject or topic list: the next quiz starts fresh
+                round_no, answered, right = 1, 0, 0
+            if check or question:
+                reply_text = with_options(f"{check} {question}".strip(), options)
+        session.quiz_round, session.quiz_answered = round_no, answered
+        session.quiz_right, session.quiz_first_right = right, first_right
 
     db.add(ChatMessage(session_id=session.id, sender="user", narration_text=body.user_text))
     db.flush()

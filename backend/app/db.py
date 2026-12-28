@@ -34,11 +34,18 @@ def init_db() -> None:
             ("font_style", "ALTER TABLE users ADD COLUMN font_style VARCHAR(16) NOT NULL DEFAULT 'noto_serif'"),
         ),
         "chat_sessions": (
+            ("research", "ALTER TABLE chat_sessions ADD COLUMN research TEXT NULL"),
+            ("quiz_round", "ALTER TABLE chat_sessions ADD COLUMN quiz_round INTEGER NULL"),
+            ("quiz_answered", "ALTER TABLE chat_sessions ADD COLUMN quiz_answered INTEGER NULL"),
+            ("quiz_right", "ALTER TABLE chat_sessions ADD COLUMN quiz_right INTEGER NULL"),
+            ("quiz_first_right", "ALTER TABLE chat_sessions ADD COLUMN quiz_first_right INTEGER NULL"),
             ("session_lang", "ALTER TABLE chat_sessions ADD COLUMN session_lang VARCHAR(8) NULL"),
             ("scene", "ALTER TABLE chat_sessions ADD COLUMN scene VARCHAR(200) NULL"),
             ("ended_at", "ALTER TABLE chat_sessions ADD COLUMN ended_at TIMESTAMP WITH TIME ZONE NULL"),
         ),
         "chat_messages": (
+            ("difficulty", "ALTER TABLE chat_messages ADD COLUMN difficulty INTEGER NULL"),
+            ("confidence", "ALTER TABLE chat_messages ADD COLUMN confidence FLOAT NULL"),
             ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),
             ("audio_lang", "ALTER TABLE chat_messages ADD COLUMN audio_lang VARCHAR(8) NULL"),
         ),

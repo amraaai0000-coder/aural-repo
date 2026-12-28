@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from sqlalchemy.orm import object_session
+from app.services import learning
 from app.config import settings
 from app.db import get_db
 from app.models import EmailOtpCode, User
@@ -100,6 +102,7 @@ def _serialize_user(user: User) -> dict:
         "theme_mode": user.theme_mode or "dark",
         "font_style": user.font_style or "noto_serif",
         "created_at": user.created_at,
+        "levels": learning.levels_for(object_session(user), user.id),
     }
 
 
