@@ -18,15 +18,7 @@ from sqlalchemy.orm import object_session
 from app.services import learning
 from app.config import settings
 from app.db import get_db
-from app.models import (
-    ChatMessage,
-    ChatSession,
-    EmailOtpCode,
-    ProgressStat,
-    TurnRecord,
-    User,
-    UserLanguageLevel,
-)
+from app.models import ChatSession, EmailOtpCode, ProgressStat, TurnRecord, User, UserLanguageLevel
 from app.services.auth_utils import (
     MAX_PASSWORD_BYTES,
     create_access_token,
@@ -98,11 +90,10 @@ def _normalize_email(raw: str) -> str:
     return email
 
 
-def _serialize_user(user: User, ask_level: bool = False) -> dict:
-    """An account without a saved level counts as beginner, so the app does not ask.
-    ask_level leaves it out: a new account has just chosen its first languages."""
+def _serialize_user(user: User) -> dict:
     levels = learning.levels_for(object_session(user), user.id)
-    if user.target_lang and not ask_level:
+    # Older accounts are never asked for a level; they start as beginners.
+    if user.target_lang and not user.needs_level:
         levels.setdefault(user.target_lang, "beginner")
     return {
         "id": user.id,
@@ -240,7 +231,7 @@ def verify_email_code(payload: EmailVerifyCodeRequest, db: Session = Depends(get
 
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(email=email, provider="email")
+        user = User(email=email, needs_level=True, provider="email")
         db.add(user)
         db.flush()
     db.commit()
@@ -310,7 +301,7 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
 
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(email=email, provider="google", avatar_url=picture)
+        user = User(email=email, needs_level=True, provider="google", avatar_url=picture)
         db.add(user)
         db.commit()
         db.refresh(user)
@@ -331,6 +322,39 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
 def get_me(current_user: User = Depends(get_current_user)):
     """Return the authenticated user's profile details."""
     return _serialize_user(current_user)
+
+
+@router.delete("/account")
+def delete_account(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete the account with its sessions, messages, progress, levels, avatar and audio."""
+    user_id = str(current_user.id)
+    files = []
+    for session in db.scalars(select(ChatSession).where(ChatSession.client_id == user_id)):
+        files += [storage.reply_key(user_id, m.audio_id) for m in session.messages if m.audio_id]
+        db.delete(session)
+    avatar = current_user.avatar_url or ""
+    if avatar.startswith(("/api/auth/avatar/", "/uploads/avatars/")):
+        name = Path(avatar).name
+        if storage.enabled():
+            files.append(f"avatars/{name}")
+        else:
+            (AVATAR_UPLOAD_DIR / name).unlink(missing_ok=True)
+    db.execute(delete(ProgressStat).where(ProgressStat.client_id == user_id))
+    db.execute(delete(UserLanguageLevel).where(UserLanguageLevel.user_id == user_id))
+    db.execute(delete(TurnRecord).where(TurnRecord.key.startswith(f"{user_id}:")))
+    db.execute(delete(EmailOtpCode).where(EmailOtpCode.email == current_user.email))
+    db.delete(current_user)
+    db.commit()
+    if storage.enabled():
+        for key in files:
+            try:
+                storage.delete(key)
+            except Exception as exc:  # the account is already gone
+                logger.error("Could not delete %s: %s", key, exc)
+    return {"deleted": True}
 
 
 @router.patch("/preferences")
@@ -369,7 +393,6 @@ def update_preferences(
             detail="native_lang and target_lang must be different",
         )
 
-    first_choice = current_user.target_lang is None and payload.target_lang is not None
     if payload.native_lang is not None:
         current_user.native_lang = payload.native_lang
     if payload.target_lang is not None:
@@ -382,7 +405,7 @@ def update_preferences(
     db.add(current_user)
     db.commit()
     db.refresh(current_user)
-    return _serialize_user(current_user, ask_level=first_choice)
+    return _serialize_user(current_user)
 
 
 @router.post("/update-password")
@@ -505,38 +528,6 @@ async def upload_avatar(
                 pass
 
     return {"avatar_url": avatar_url}
-
-
-@router.delete("/account")
-def delete_account(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Delete the authenticated user and everything stored for them."""
-    user_id, email = str(current_user.id), current_user.email
-    sessions = select(ChatSession.id).where(ChatSession.client_id == user_id)
-    for statement in (
-        delete(ChatMessage).where(ChatMessage.session_id.in_(sessions)),
-        delete(ChatSession).where(ChatSession.client_id == user_id),
-        delete(ProgressStat).where(ProgressStat.client_id == user_id),
-        delete(UserLanguageLevel).where(UserLanguageLevel.user_id == user_id),
-        delete(TurnRecord).where(TurnRecord.key.startswith(f"{user_id}:", autoescape=True)),
-        delete(EmailOtpCode).where(EmailOtpCode.email == email),
-        delete(User).where(User.id == current_user.id),
-    ):
-        db.execute(statement, execution_options={"synchronize_session": False})
-    db.commit()
-
-    # The account is gone by now; a file that cannot be removed must not undo that.
-    for path in AVATAR_UPLOAD_DIR.glob(f"{user_id}_*"):
-        path.unlink(missing_ok=True)
-    if storage.enabled():
-        for prefix in (f"avatars/{user_id}_", storage.reply_prefix(user_id)):
-            try:
-                storage.delete_prefix(prefix)
-            except Exception as exc:
-                logger.error("Could not delete files under %s: %s", prefix, exc)
-    return {"deleted": True}
 
 
 @router.get("/avatar/{filename}")

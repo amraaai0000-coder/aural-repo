@@ -85,6 +85,8 @@ class User(Base):
     target_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     theme_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="dark")
     font_style: Mapped[str] = mapped_column(String(16), nullable=False, default="noto_serif")
+    # True only for a new account that has not chosen a level yet.
+    needs_level: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -116,5 +118,5 @@ class UserLanguageLevel(Base):
     user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     lang: Mapped[str] = mapped_column(String(8), primary_key=True)
     level: Mapped[str] = mapped_column(String(16), nullable=False)
-    points: Mapped[float | None] = mapped_column(Float, nullable=True)  # NULL = start of level
+    points: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

@@ -30,6 +30,10 @@ def put(key: str, data: bytes) -> None:
     _client().put_object(Bucket=settings.s3_bucket, Key=key, Body=data, ContentType="audio/mpeg")
 
 
+def delete(key: str) -> None:
+    _client().delete_object(Bucket=settings.s3_bucket, Key=key)
+
+
 def get(key: str) -> bytes | None:
     from botocore.exceptions import ClientError
 
@@ -37,18 +41,6 @@ def get(key: str) -> bytes | None:
         return _client().get_object(Bucket=settings.s3_bucket, Key=key)["Body"].read()
     except ClientError:
         return None
-
-
-def delete_prefix(prefix: str) -> None:
-    """Delete every object whose key starts with prefix."""
-    pages = _client().get_paginator("list_objects_v2").paginate(
-        Bucket=settings.s3_bucket, Prefix=prefix)
-    for page in pages:
-        keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
-        if keys:
-            result = _client().delete_objects(Bucket=settings.s3_bucket, Delete={"Objects": keys})
-            if result.get("Errors"):
-                raise RuntimeError(f"{len(result['Errors'])} files were not deleted")
 
 
 def exists(key: str) -> bool:
@@ -79,9 +71,5 @@ def question_key(role_id: str, lang: str, voice_id: str, text: str) -> str:
     return f"roleplay-audio/{role_id}/{lang}/{voice}-{slug}.mp3"
 
 
-def reply_prefix(user_id: str) -> str:
-    return f"{settings.s3_audio_prefix.strip('/')}/{user_id}/"
-
-
 def reply_key(user_id: str, audio_id: str) -> str:
-    return f"{reply_prefix(user_id)}{audio_id}.mp3"
+    return f"{settings.s3_audio_prefix.strip('/')}/{user_id}/{audio_id}.mp3"

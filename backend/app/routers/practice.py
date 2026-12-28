@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.config import settings
 from app.models import ChatMessage, ChatSession, ProgressStat, TurnRecord, User
+from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
 from app.services import learning
@@ -25,14 +26,7 @@ from app.services import prism as prism_service
 from app.services import stt as stt_service
 from app.services import tts as tts_service
 from app.services import translate as translate_service
-from app.services.clean import strip_tags
-from app.services.spoken import (
-    is_pronunciation,
-    keep_pronunciations,
-    practice_parts,
-    without_brackets,
-    without_label,
-)
+from app.services.spoken import example_parts, keep_native_brackets, script_share, without_brackets
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -188,37 +182,6 @@ async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
     return second if _similarity(back, second["meaning_native"]) >= score else out
 
 
-async def _format_checked(out: dict, coach_args: dict, deadline: float) -> dict:
-    """Prism checks once that the reply is in the required format: the sound of the
-    sentence and of every target word in round brackets, in the learner's script.
-    When it is not, the coach is asked once more with that feedback."""
-    native, target = coach_args["native_lang"], coach_args["target_lang"]
-    names = chat_service.LANG_NAMES
-    examples = [v for v in (out.get("example") or {}).values() if v]
-    try:
-        ok = await asyncio.wait_for(
-            prism_service.format_ok(
-                names.get(native, native), names.get(target, target),
-                out.get("corrected", ""), out.get("pronunciation", ""),
-                out.get("explanation", ""), examples),
-            min(settings.prism_timeout, deadline - time.monotonic()),
-        )
-    except Exception as exc:
-        print(f"format check failed: {exc!r}")
-        return out
-    if ok or deadline - time.monotonic() < settings.practice_retry_min:
-        return out
-    second = await chat_service.generate_practice_turn(
-        **coach_args,
-        feedback=(
-            "Your last answer was not in the required format: the sound of corrected and the "
-            "sound of every word in the explanation and in each example must be in round "
-            "brackets, in the learner's script. Give the same reply again in the same JSON."
-        ),
-    )
-    return second or out
-
-
 async def _understand(
     expected: str, phrase_en: str, said: str, target_lang: str, deadline: float
 ) -> tuple[str, str | None, float]:
@@ -326,6 +289,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     target_phrase_en, target_text = phrase_en, expected
     scene = (session.scene or "") if session else ""
     meaning, example = "", {"present": "", "past": "", "future": ""}
+    spoken: list[tuple[str, str]] = []
     pronunciation = ""
     if last and last.practice_extra:  # still right while the sentence is unchanged
         pronunciation = json.loads(last.practice_extra).get("pronunciation", "")
@@ -359,8 +323,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         out = await chat_service.generate_practice_turn(**coach_args)
         if out is not None and task in chat_service.CORRECTION_TASKS:
             out = await _checked(out, coach_args, deadline)
-        if out is not None and task != "question":
-            out = await _format_checked(out, coach_args, deadline)
 
         if out is None:
             new = task in chat_service.NEW_PHRASE_TASKS
@@ -371,11 +333,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 target_text = await _translate(
                     target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
         else:
-            def shown(text: str) -> str:
-                return keep_pronunciations(
-                    without_label(strip_tags(text)), body.native_lang, body.target_lang)
-
-            narration = shown(out["explanation"])
+            narration = keep_native_brackets(strip_tags(out["explanation"]), body.native_lang)
             meaning = strip_tags(out["meaning_native"])
             if task == "next":
                 difficulty = out.get("difficulty") or wanted
@@ -384,16 +342,19 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
             if task != "question":
-                example = {k: shown(v) for k, v in out["example"].items()}
-                sentence = "" if task == "correct" else strip_tags(out["corrected"])
+                raw = {k: strip_tags(v) for k, v in out["example"].items()}
+                spoken = [part for v in raw.values()
+                          for part in example_parts(v, body.native_lang, body.target_lang)]
+                example = {k: keep_native_brackets(v, body.native_lang) for k, v in raw.items()}
+                sentence = "" if task == "correct" else without_brackets(strip_tags(out["corrected"]))
                 if task in ("own", "next", "translate"):
                     target_phrase_en = out["next_phrase_en"]
                     if not sentence:  # only the English form came back
                         sentence = await _translate(
                             target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
                 target_text = sentence or expected
-                said_as = without_brackets(strip_tags(out["pronunciation"]).strip("() "))
-                if is_pronunciation(said_as, meaning, body.native_lang):
+                said_as = strip_tags(out.get("pronunciation", "")).replace("(", "").replace(")", "").strip()
+                if said_as and script_share(said_as, body.native_lang) >= 0.8 and _norm(said_as) != _norm(meaning):
                     pronunciation = said_as
                 elif target_text != expected:
                     pronunciation = ""
@@ -402,7 +363,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
 
     if target_text != expected and (task is None or out is None):
         pronunciation = ""
-    examples = [line for line in example.values() if line]
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
@@ -425,12 +385,12 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         difficulty=difficulty or wanted,
         confidence=confidence if grade else None,
         practice_extra=json.dumps(
-            {"pronunciation": pronunciation, "examples": examples}, ensure_ascii=False),
+            {"pronunciation": pronunciation, "spoken": spoken,
+             "lines": [v for v in example.values() if v]}, ensure_ascii=False),
     )
     db.add(reply)
     if grade:
-        learning.add_points(db, user_id, body.target_lang, learning.points_change(
-            grade, difficulty, confidence, _similarity(expected, said)))
+        learning.add_points(db, user_id, body.target_lang, grade, difficulty or wanted, confidence)
     if intent != "unclear":  # noise and empty turns do not count for the streak
         _bump_progress(db, user_id, body.target_lang)
     session.updated_at = datetime.now(timezone.utc)
@@ -438,7 +398,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
 
     # A question is answered directly, so the sentence is not spoken before it.
     corrected = "" if intent == "question" else target_text
-    cues = practice_parts(corrected, narration, examples, body.native_lang, body.target_lang)
+    cues = [(corrected, body.target_lang), (without_brackets(narration), body.native_lang)]
+    cues += spoken
     return {
         "session_id": session.id,
         "message_id": reply.id,
@@ -455,7 +416,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         "example": example,
         "audio_cues": [
             {"chunk": i, "text": text, "lang": lang, "voice_id": body.voice_id, "pace": 1.0}
-            for i, (text, lang) in enumerate(cues, start=1)
+            for i, (text, lang) in enumerate((c for c in cues if c[0]), start=1)
         ],
     }
 
@@ -469,7 +430,7 @@ async def practice_tts(
     the practice voice never reads emotion markers aloud."""
     async def audio_stream():
         async for chunk in tts_service.stream_tts_chunks(
-            text=without_brackets(body.text),
+            text=body.text,
             language_code=body.lang,
             pace=body.pace,
             use_tags=False,

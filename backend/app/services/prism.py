@@ -1,4 +1,4 @@
-"""sarvam-prism decisions: intent and grade in practice, leftover tags in roleplay."""
+"""sarvam-prism decisions: intent and grade, and the roleplay tag check."""
 from app.config import settings
 from app.services import http
 
@@ -59,42 +59,12 @@ async def classify(expected: str, said: str) -> dict:
 
 
 async def has_tags(text: str) -> bool:
-    """Whether an emotion or sound tag is still in a filtered roleplay reply."""
-    result = await _decide(f'Text shown on screen: "{text}"', {
-        "tag": _choice("Is there any emotion or sound tag left in this text?", {
-            "yes": "The text still has an emotion or sound tag, or a piece of one, such as a "
-                   "stage direction for the voice",
-            "no": "The text has only words meant to be read",
-        })})
-    choice, probability = result["tag"]
-    return choice == "yes" and probability >= settings.prism_threshold
-
-async def format_ok(
-    native: str, target: str, corrected: str, pronunciation: str,
-    explanation: str, examples: list[str],
-) -> bool:
-    """Whether a practice reply is in the required format: the sound of the sentence
-    and of every target word in round brackets, in the learner's own script."""
-    state = (
-        f"Learner's script: {native}\nLanguage being learnt: {target}\n"
-        f'Sentence: "{corrected}"\nIts sound: "{pronunciation}"\n'
-        f'Explanation: "{explanation}"\n'
-        "Examples: " + " | ".join(f'"{e}"' for e in examples)
+    """One label for a whole reply: is an emotion or sound tag still in it?"""
+    result = await _decide(
+        f'Text shown to a learner:\n"{text}"',
+        {"tags": _choice("Is any emotion or sound tag left in this text?", {
+            "yes": "A tag such as <happy> or [LAUGH], complete or broken, is still in the text",
+            "no": "The text has no emotion or sound tag",
+        })},
     )
-    result = await _decide(state, {
-        "sound": _choice(
-            f"Is the sound of the sentence written in {native} script, not in {target} "
-            "script and not in Latin letters?",
-            {"yes": f"The sound is written in {native} script",
-             "no": f"The sound is missing, or written in {target} script or in Latin letters"}),
-        "explain": _choice(
-            f"Does the explanation put the sound of every {target} word in round brackets "
-            f"in {native} script, right after that word?",
-            {"yes": f"Every {target} word has its sound in round brackets in {native} script",
-             "no": "A word has no sound bracket, or the bracket holds a meaning or another script"}),
-        "examples": _choice(
-            f"Do the example sentences each have their sound in round brackets in {native} script?",
-            {"yes": f"Each example has its sound in round brackets in {native} script",
-             "no": "An example has no sound bracket, or it is in another script or holds a meaning"}),
-    })
-    return all(choice == "yes" and p >= settings.prism_threshold for choice, p in result.values())
+    return result["tags"][0] == "yes"

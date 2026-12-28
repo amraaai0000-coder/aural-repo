@@ -29,5 +29,6 @@ def put_level(
 ):
     if body.lang not in LANG_NAMES or body.level not in learning.LEVELS:
         raise HTTPException(status_code=400, detail="invalid lang or level")
+    current_user.needs_level = False
     learning.save_level(db, current_user.id, body.lang, body.level)
     return {"levels": learning.levels_for(db, current_user.id)}

@@ -1,45 +1,11 @@
-# बैकएंड बदलाव (प्रॉम्प्ट 15, 28 दिसंबर 2026)
+# Backend changes (prompt 15)
 
-कोई नई डिपेंडेंसी नहीं। पाथ रेपो रूट से हैं।
-
-## भाग A: उच्चारण और ब्रैकेट
-- `services/chat.py`: `PRACTICE_SYSTEM` में ब्रैकेट के नियम साफ़ किए। ब्रैकेट में सिर्फ़ {native} लिपि में उच्चारण, `=` नहीं, "Present:" जैसे लेबल नहीं, और हर शब्द/suffix का काम व tense बताना है। किसी भाषा का उदाहरण हार्डकोड नहीं।
-- मॉडल उच्चारण की जगह मतलब या गलत लिपि भेजे तो एक बार दोबारा पूछा जाता है। फिर भी गलत हो तो जवाब रहता है, ब्रैकेट नहीं लगता।
-- `services/spoken.py`: जो ब्रैकेट उच्चारण हो ही नहीं सकता (गलत लिपि में है, या target शब्द के बाद नहीं है) वो हट जाता है। जैसे `Subject (मैं)` का ब्रैकेट। लिपियाँ मिलती हों (हिंदी/मराठी) तो यह जाँच सीमित है।
-- `routers/practice.py`, `routers/audio.py`: TTS का टेक्स्ट दोनों जगह एक ही फ़ंक्शन `practice_parts()` से बनता है और उसमें ब्रैकेट नहीं जाते।
-- Example लाइन के हिस्से अलग cue हैं: target वाक्य target भाषा में, और "ऐसे कहेंगे" व मतलब native भाषा में। ये हिस्से भी बोले जाते हैं, ताकि स्क्रीन पर ब्रैकेट के अलावा कुछ भी बिना आवाज़ के न आए।
-- `routers/audio.py`: बोलने वाले हिस्से बढ़े हैं, इसलिए TTS की 4 calls साथ-साथ चलती हैं; क्रम वही रहता है।
-- `routers/history.py`: पुरानी बातचीत में भी example लाइनें दिखती हैं, क्योंकि उनका ऑडियो बजता है।
-- `config.py`: `practice_max_tokens` 1200 से 1600, ताकि लंबा जवाब बीच में न कटे।
-
-## भाग B: लेवल
-- `routers/auth.py`: जिस अकाउंट का लेवल सेव नहीं, उसके लिए `levels` में target भाषा `beginner` जाती है। सिर्फ़ नया अकाउंट, पहली बार भाषा चुनने पर, लेवल स्क्रीन देखता है।
-- `services/learning.py`: नया लेवल `advanced` जोड़ा।
-
-## भाग C: अकाउंट डिलीट
-- `DELETE /api/auth/account`: sessions, messages, progress, levels, turn records, OTP, avatar, सेव ऑडियो और यूज़र, सब डिलीट।
-- S3 की फ़ाइलें हटाने के लिए Lambda role को bucket पर `s3:ListBucket` और `s3:DeleteObject` चाहिए। न हो तो डेटाबेस का डेटा डिलीट हो जाता है, S3 की फ़ाइलें रह जाती हैं और log में error आता है।
-
-## भाग D: पॉइंट्स
-- `user_language_levels.points` नया column; ऐप शुरू होते ही अपने-आप जुड़ता है।
-- शुरुआती पॉइंट्स: 0 / 2000 / 5000 / 10000। जिसका लेवल पहले से सेव है वो अपने लेवल के शुरुआती पॉइंट्स से शुरू होता है।
-- सही जवाब: +0.5, छोटी गलती वाला (close): +0.2। दोनों पर वाक्य की मुश्किल (0.6 से 1.4 गुना) और Prism के भरोसे का असर।
-- गलत जवाब: `0.5 × (1 − मिलान)`, कम से कम 0.1 कटता है। 70% मिलान पर 0.15, 0% पर 0.5।
-- लेवल पॉइंट्स से तय होता है। 2000 से नीचे आते ही Intermediate वापस Beginner हो जाता है।
-- पॉइंट्स Practice के graded जवाबों से बनते हैं, Roleplay से नहीं (score सिस्टम पहले भी ऐसा ही था)।
-- Settings में दूसरा लेवल चुनने पर पॉइंट्स उस लेवल की शुरुआत पर आ जाते हैं।
-
-## भाग E: टैग
-- `services/clean.py` का `strip_tags()`: `<...>`, `[...]`, किसी भी case में, और अधूरे टैग (`<happy`, `LAUGH]`) हटाता है।
-- पूरे reply पर एक Prism check। "हाँ" आए तो फ़िल्टर दोबारा चलता है, थोड़ा सख़्त रूप में (`*laughs*`, `(sighs)` भी हटते हैं), क्योंकि वही फ़िल्टर दोबारा चलाने से कुछ नया नहीं हटता।
-- Prism 2 सेकंड में जवाब न दे तो reply वैसे ही चला जाता है।
-- TTS को टैग वैसे ही जाते हैं। जवाब के बटन (options) फ़िल्टर नहीं होते, ताकि `<div>` जैसे सही विकल्प न मिटें।
-
-## भाग F: Prism सिर्फ़ 2 जगह
-- हटाए: `chosen_language()`, `requested_switch()`, `_verdict()`।
-- भाषा 105B खुद चुनता है। बैकएंड reply की लिपि और आम शब्द देखकर तय करता है कि TTS किस भाषा में बोले।
-- Tech Recruiter का पहला सवाल (कंपनी कैसी) अब 105B पूछता है; विकल्प वही पुराने।
-- Quiz: हर जवाब के साथ prompt में याद दिलाया जाता है कि `RESULT: right / wrong` लिखना है। फिर भी न लिखे तो वो जवाब score में नहीं गिना जाता।
-
-## जाँच
-नकली Sarvam सर्वर के साथ practice, audio, history, लेवल, पॉइंट्स, roleplay, 20 सवालों का quiz, टैग फ़िल्टर और अकाउंट डिलीट चलाकर देखे (SQLite पर)। असली Sarvam API, Postgres और S3 पर नहीं चलाया।
+- Pronunciation: prompt saaf; `corrected` me sirf native-script pronunciation wala bracket. Galat script ya meaning jaisa ho to ek retry, phir bracket nahi lagta. Grammar explanation 80 words tak, `practice_max_tokens` 1600.
+- TTS: brackets kabhi nahi jaate. Examples ka lead-in, Tamil (target) sentence AUR matlab teeno bole jaate hain, taaki screen ki typing audio se match kare. Purana "sirf target vaakya" chahiye to `services/spoken.py` `example_parts` me sirf sentence wala part rakho.
+- History: practice reply ke saath example lines bhi aati hain (audio me wo pehle se hain).
+- Level: nayi column `users.needs_level` (sirf naye signup par true). Purane account = beginner. `advanced` level add.
+- Points: `user_language_levels.points`. correct +0.5, close +0.2 (difficulty 0.6-1.4x, confidence ke hisaab se), wrong -0.5 x difficulty x confidence. Level sirf upar jata hai, points ghatne par neeche nahi. Settings me level badalne par points us level ke start par set hote hain. Purane users apne level ke start points se shuru.
+- `DELETE /api/auth/account`. S3 files hatane ke liye Lambda role me `s3:DeleteObject` hona chahiye.
+- Tags: filter adhure tags bhi hatata hai; har roleplay reply par ek Prism yes/no check. Note: dobara wahi filter lagane se aam taur par kuch naya nahi hat-ta.
+- Prism: `chosen_language`, `requested_switch`, quiz `_verdict` hataye. Reply ki audio bhasha ab reply ki script se tay hoti hai. Hindi+Marathi jaisi same-script jodi me switch pakda nahi jayega. 105B RESULT na likhe to wo jawab quiz me count nahi hota. Tech Recruiter ka company sawaal ab 105B likhta hai.
+- DB columns app start par apne aap add hote hain.

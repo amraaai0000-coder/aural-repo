@@ -66,18 +66,15 @@ def get_progress(
     streak = latest.streak_days if alive else 0
     levels = learning.levels_for(db, user_id)
     points = learning.points_for(db, user_id)
-    # Every chosen language has a box, even before its first session.
-    chosen = {*levels, *([current_user.target_lang] if current_user.target_lang else [])}
-    if target_lang:
-        chosen &= {target_lang}
+    selected = {target_lang} if target_lang else {*points, current_user.target_lang} - {None}
     languages = {
         lang: {
             "level": levels.get(lang, "beginner"),
-            "points": points.get(lang, 0.0),
+            "points": points.get(lang, 0),
             "mastery": learning.score(learning.attempts(db, user_id, lang)),
             "trend": learning.trend(db, user_id, lang),
         }
-        for lang in {*by_lang, *langs_json, *chosen}
+        for lang in {*by_lang, *langs_json, *selected}
     }
     return {
         "languages": languages,

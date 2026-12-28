@@ -32,6 +32,10 @@ def init_db() -> None:
             ("target_lang", "ALTER TABLE users ADD COLUMN target_lang VARCHAR(8) NULL"),
             ("theme_mode", "ALTER TABLE users ADD COLUMN theme_mode VARCHAR(16) NOT NULL DEFAULT 'dark'"),
             ("font_style", "ALTER TABLE users ADD COLUMN font_style VARCHAR(16) NOT NULL DEFAULT 'noto_serif'"),
+            ("needs_level", "ALTER TABLE users ADD COLUMN needs_level BOOLEAN NOT NULL DEFAULT FALSE"),
+        ),
+        "user_language_levels": (
+            ("points", "ALTER TABLE user_language_levels ADD COLUMN points FLOAT NULL"),
         ),
         "chat_sessions": (
             ("research", "ALTER TABLE chat_sessions ADD COLUMN research TEXT NULL"),
@@ -49,9 +53,6 @@ def init_db() -> None:
             ("confidence", "ALTER TABLE chat_messages ADD COLUMN confidence FLOAT NULL"),
             ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),
             ("audio_lang", "ALTER TABLE chat_messages ADD COLUMN audio_lang VARCHAR(8) NULL"),
-        ),
-        "user_language_levels": (
-            ("points", "ALTER TABLE user_language_levels ADD COLUMN points FLOAT NULL"),
         ),
     }
     inspector = inspect(engine)

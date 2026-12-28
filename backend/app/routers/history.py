@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import ChatSession, User
+from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
-from app.services.clean import strip_tags, strip_tool_calls
+from app.services.clean import strip_tool_calls
 from app.services.options import split_options
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -21,18 +22,16 @@ class RenameSessionRequest(BaseModel):
 def _target_text(m) -> str | None:
     if m.sender != "assistant" or not m.target_text:
         return m.target_text
-    extra = json.loads(m.practice_extra or "{}")
-    text = strip_tags(split_options(m.target_text)[0], extra.get("tags_left", False))
-    said_as = extra.get("pronunciation")
+    text = strip_tags(split_options(m.target_text)[0])
+    said_as = json.loads(m.practice_extra or "{}").get("pronunciation")
     return f"{text} ({said_as})" if said_as else text
 
 
-def _narration_text(m) -> str | None:
-    """The explanation, then the example lines: what the saved audio says."""
+def _narration(m) -> str | None:
     if m.sender != "assistant" or not m.narration_text:
         return m.narration_text
-    examples = json.loads(m.practice_extra or "{}").get("examples") or []
-    return "\n\n".join([strip_tool_calls(m.narration_text), *(["\n".join(examples)] if examples else [])])
+    lines = json.loads(m.practice_extra or "{}").get("lines", [])
+    return "\n".join([strip_tool_calls(m.narration_text), *lines])
 
 
 @router.get("/sessions")
@@ -95,7 +94,7 @@ def get_session(
             {
                 "id": m.id,
                 "sender": m.sender,
-                "narration_text": _narration_text(m),
+                "narration_text": _narration(m),
                 "target_text": _target_text(m),
                 "options": split_options(m.target_text)[1] if m.sender == "assistant" else [],
                 "target_en": m.target_en,
