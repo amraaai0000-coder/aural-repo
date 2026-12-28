@@ -1,5 +1,6 @@
 """One audio file per AI message: synthesized once, then replayed from S3."""
 import asyncio
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +15,7 @@ from app.services import storage
 from app.services import tts as tts_service
 from app.services.auth_utils import get_current_user
 from app.services.options import split_options
+from app.services.spoken import without_brackets
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
 
@@ -47,9 +49,14 @@ async def message_audio(
         parts, use_tags = [(text, lang)], True
     else:
         # Target sentence first, then the explanation; a question only gets the answer.
-        parts = [(message.target_text, session.target_lang), (message.narration_text, session.native_lang)]
+        parts = [
+            (message.target_text, session.target_lang),
+            (without_brackets(message.narration_text), session.native_lang),
+        ]
         if message.verdict == "question":
             parts = parts[1:]
+        extra = json.loads(message.practice_extra or "{}")
+        parts += [(sentence, session.target_lang) for sentence in extra.get("examples", [])]
         use_tags = False
     parts = [(text, lang) for text, lang in parts if text]
     voice = body.voice_id or session.voice_id or settings.tts_speaker

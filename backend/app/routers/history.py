@@ -1,3 +1,5 @@
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -15,6 +17,14 @@ router = APIRouter(prefix="/api/history", tags=["history"])
 
 class RenameSessionRequest(BaseModel):
     title: str
+
+
+def _target_text(m) -> str | None:
+    if m.sender != "assistant" or not m.target_text:
+        return m.target_text
+    text = strip_tags(split_options(m.target_text)[0])
+    said_as = json.loads(m.practice_extra or "{}").get("pronunciation")
+    return f"{text} ({said_as})" if said_as else text
 
 
 @router.get("/sessions")
@@ -78,7 +88,7 @@ def get_session(
                 "id": m.id,
                 "sender": m.sender,
                 "narration_text": strip_tool_calls(m.narration_text) if m.sender == "assistant" and m.narration_text else m.narration_text,
-                "target_text": strip_tags(split_options(m.target_text)[0]) if m.sender == "assistant" and m.target_text else m.target_text,
+                "target_text": _target_text(m),
                 "options": split_options(m.target_text)[1] if m.sender == "assistant" else [],
                 "target_en": m.target_en,
                 "verdict": m.verdict,

@@ -51,6 +51,7 @@ class ChatMessage(Base):
     verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # correct | close | wrong | other
     difficulty: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)  # Prism grade
+    practice_extra: Mapped[str | None] = mapped_column(Text, nullable=True)  # pronunciation, examples
     audio_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     audio_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -26,6 +26,7 @@ from app.services import prism as prism_service
 from app.services import stt as stt_service
 from app.services import tts as tts_service
 from app.services import translate as translate_service
+from app.services.spoken import drop_latin_brackets, sentence_only, without_brackets
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -271,7 +272,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         expected, phrase_en, said, body.target_lang, deadline
     )
     task = {"unclear": None, "question": "question", "next": "next",
-            "own_sentence": "own", "attempt": grade}[intent]
+            "own_sentence": "own", "translate": "translate", "attempt": grade}[intent]
 
     level = learning.level_for(db, user_id, body.target_lang)
     recent = learning.attempts(db, user_id, body.target_lang, limit=10)
@@ -288,6 +289,9 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     target_phrase_en, target_text = phrase_en, expected
     scene = (session.scene or "") if session else ""
     meaning, example = "", {"present": "", "past": "", "future": ""}
+    pronunciation = ""
+    if last and last.practice_extra:  # still right while the sentence is unchanged
+        pronunciation = json.loads(last.practice_extra).get("pronunciation", "")
 
     if task is None:
         narration = phrases.say_again(body.native_lang)
@@ -328,25 +332,37 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 target_text = await _translate(
                     target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
         else:
-            narration = strip_tags(out["explanation"])
+            narration = drop_latin_brackets(strip_tags(out["explanation"]), body.native_lang)
             meaning = strip_tags(out["meaning_native"])
             if task == "next":
                 difficulty = out.get("difficulty") or wanted
-            elif task == "own":
+            elif task in ("own", "translate"):
                 difficulty = out.get("difficulty") or difficulty
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
             if task != "question":
-                example = {k: strip_tags(v) for k, v in out["example"].items()}
+                example = {
+                    k: drop_latin_brackets(strip_tags(v), body.native_lang)
+                    for k, v in out["example"].items()
+                }
                 sentence = "" if task == "correct" else strip_tags(out["corrected"])
-                if task in ("own", "next"):
+                if task in ("own", "next", "translate"):
                     target_phrase_en = out["next_phrase_en"]
                     if not sentence:  # only the English form came back
                         sentence = await _translate(
                             target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
                 target_text = sentence or expected
+                said_as = strip_tags(out.get("pronunciation", ""))
+                if said_as and (body.native_lang == "en-IN" or not any(c.isascii() and c.isalpha() for c in said_as)):
+                    pronunciation = said_as
+                elif target_text != expected:
+                    pronunciation = ""
                 if body.target_lang == "en-IN":
                     target_phrase_en = target_text
+
+    if target_text != expected and (task is None or out is None):
+        pronunciation = ""
+    examples = [s for s in map(sentence_only, example.values()) if s]
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
@@ -368,6 +384,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         verdict=verdict,
         difficulty=difficulty or wanted,
         confidence=confidence if grade else None,
+        practice_extra=json.dumps(
+            {"pronunciation": pronunciation, "examples": examples}, ensure_ascii=False),
     )
     db.add(reply)
     if intent != "unclear":  # noise and empty turns do not count for the streak
@@ -377,7 +395,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
 
     # A question is answered directly, so the sentence is not spoken before it.
     corrected = "" if intent == "question" else target_text
-    cues = [(corrected, body.target_lang), (narration, body.native_lang)]
+    cues = [(corrected, body.target_lang), (without_brackets(narration), body.native_lang)]
+    cues += [(sentence, body.target_lang) for sentence in examples]
     return {
         "session_id": session.id,
         "message_id": reply.id,
@@ -387,7 +406,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         "narration": narration,
         "target_phrase_en": target_phrase_en,
         "target_text": target_text,
-        "corrected": corrected,
+        # Shown first on screen: the sentence, then how to say it.
+        "corrected": f"{corrected} ({pronunciation})" if corrected and pronunciation else corrected,
         "meaning_native": meaning,
         "explanation": narration,
         "example": example,

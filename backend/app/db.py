@@ -44,6 +44,7 @@ def init_db() -> None:
             ("ended_at", "ALTER TABLE chat_sessions ADD COLUMN ended_at TIMESTAMP WITH TIME ZONE NULL"),
         ),
         "chat_messages": (
+            ("practice_extra", "ALTER TABLE chat_messages ADD COLUMN practice_extra TEXT NULL"),
             ("difficulty", "ALTER TABLE chat_messages ADD COLUMN difficulty INTEGER NULL"),
             ("confidence", "ALTER TABLE chat_messages ADD COLUMN confidence FLOAT NULL"),
             ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),

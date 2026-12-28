@@ -97,6 +97,7 @@ def _parse_practice_json(raw: str) -> dict:
         out["difficulty"] = min(5, max(1, int(data.get("difficulty"))))
     except (TypeError, ValueError):
         out["difficulty"] = None
+    out["pronunciation"] = str(data.get("pronunciation") or "")
     out["example"] = {k: str(example.get(k) or "").strip() for k in ("present", "past", "future")}
     return out
 
@@ -129,12 +130,13 @@ Correction rules:
 - NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
-{{"corrected": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
+{{"corrected": string, "pronunciation": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
 - corrected: the correct sentence in {target}, in its own script. It is spoken first.
 - meaning_native: only the plain meaning of corrected, in {native}.
-- explanation: in {native}, easy everyday words, at most 60 words. Say the {target} words, what they mean and the grammar. It is spoken after corrected.
-- example: three {target} sentences, or empty strings when the task asks for none. After each sentence add its pronunciation in {native} script in round brackets, then its {native} meaning.
-- In explanation, right after every {target} word or sentence, add its pronunciation in {native} script in round brackets, then its {native} meaning. Pronunciation is never in Latin letters unless {native} is English. Brackets do not count towards the word limit. corrected stays plain {target}, without brackets.
+- pronunciation: corrected written in {native} script, as it is said.
+- explanation: in {native}, easy everyday words, at most 60 words: the grammar and what the {target} words mean. It is spoken after corrected.
+- example: three {target} sentences, each as: sentence (how to say it, in {native} script) {native} meaning. Empty strings when the task asks for none.
+- After each {target} word or sentence in explanation, put how to say it, in {native} script, in round brackets. {native} words never get brackets.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
 - difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
@@ -145,10 +147,11 @@ _TASKS = {
     "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. explanation: you said ..., the correct form is ..., because ... . Ask them to try again. next_phrase_en is empty.",
     "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. explanation: what they said, the correct sentence and why; if nothing was wrong, say which grammar is right. next_phrase_en is the English meaning of corrected.",
     "question": "The learner asked a question about the current sentence or the language. Answer it directly in explanation. No praise and no new sentence. corrected and next_phrase_en are empty, example strings are empty.",
+    "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. explanation: only its grammar, do not repeat the whole sentence. next_phrase_en is the English meaning of corrected.",
     "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form, explanation breaks it down.",
 }
 NEW_PHRASE_TASKS = {"next"}
-CORRECTION_TASKS = {"close", "wrong", "own"}
+CORRECTION_TASKS = {"close", "wrong", "own", "translate"}
 
 
 def _usable(task: str, data: dict) -> bool:

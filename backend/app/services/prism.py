@@ -5,6 +5,7 @@ from app.services import http
 INTENTS = {
     "attempt": "The learner is trying to say the expected phrase, even with mistakes, in any script",
     "own_sentence": "The learner says a sentence or words of their own, different from the expected phrase",
+    "translate": "The learner asks how to say a word or sentence in the language being learnt",
     "question": "The learner asks about grammar, a word or its meaning, or asks for help, in any language",
     "next": "The learner only asks to move on to the next sentence, for example says next or agla",
     "unclear": "No recognisable words",
