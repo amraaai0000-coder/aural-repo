@@ -8,7 +8,6 @@ from app.config import settings
 from app.services import http
 from app.services.clean import strip_tool_calls
 from app.services.learning import LEVEL_GUIDE
-from app.services.spoken import script_share
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -89,17 +88,21 @@ def _parse_practice_json(raw: str) -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
-    out = {
-        k: str(data.get(k) or "").strip()
-        for k in ("corrected", "meaning_native", "explanation", "next_phrase_en", "scene")
-    }
+
+    def fields(source, keys) -> dict:
+        source = source if isinstance(source, dict) else {}
+        return {k: str(source.get(k) or "").strip() for k in keys}
+
+    out = fields(data, ("corrected", "meaning_native", "intro", "next_phrase_en", "scene"))
+    words = data.get("words") if isinstance(data.get("words"), list) else []
+    out["words"] = [w for w in (fields(w, ("word", "note")) for w in words[:8]) if w["word"]]
     example = data.get("example") if isinstance(data.get("example"), dict) else {}
+    out["example"] = {k: fields(example.get(k), ("lead", "sentence", "note"))
+                      for k in ("present", "past", "future")}
     try:
         out["difficulty"] = min(5, max(1, int(data.get("difficulty"))))
     except (TypeError, ValueError):
         out["difficulty"] = None
-    out["pronunciation"] = str(data.get("pronunciation") or "")
-    out["example"] = {k: str(example.get(k) or "").strip() for k in ("present", "past", "future")}
     return out
 
 
@@ -131,37 +134,45 @@ Correction rules:
 - NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
-{{"corrected": string, "pronunciation": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
-- corrected: the correct sentence in {target}, in its own script, with no brackets. It is spoken first.
-- pronunciation: only how corrected sounds, written in {native} script. Never its meaning.
-- meaning_native: only the plain meaning of corrected, in {native}.
-- explanation: in {native}, easy everyday words, at most 80 words. Explain how the grammar is used: which word or ending does what, and for which tense. Write every {target} word in {target} script, then (its sound in {native} script), then its meaning in words. No "=" signs.
-- example: present, past and future. Each is: a short {native} lead-in ending with a colon (how this is said in that time), the {target} sentence, (its sound in {native} script), then in {native} what it means and which ending marks the tense. No labels such as "Present". Empty strings when the task asks for none.
-Inside round brackets write only how something sounds, in {native} script: never a meaning, a translation or a {target} word.
+{{"corrected": string, "meaning_native": string, "intro": string, "words": [{{"word": string, "note": string}}], "example": {{"present": {{"lead": string, "sentence": string, "note": string}}, "past": {{...}}, "future": {{...}}}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
+- corrected: the correct sentence in {target}, in its own script.
+- meaning_native: the plain meaning of corrected, in {native}.
+- intro: in {native}, one or two short sentences, only when the task asks for it, otherwise "".
+- words: each word of corrected, in order. word is the {target} word alone. note is in {native}: a short phrase that begins with the {native} way of saying "means", gives its meaning, then says what its ending does and for which tense or case.
+- example: the same idea in present, past and future. lead is in {native}: how one says it in that time, without a colon. sentence is the {target} sentence alone. note is in {native}: what it means, and which ending marks that time. All empty when the task asks for none.
+- Never write pronunciation, round brackets, "=" or labels such as "Present": the app adds the sounds itself.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
 - difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
 
+_LANGUAGE_RULE = (
+    "meaning_native, intro, every lead and every note MUST be written in {native}, in {native} "
+    "script, even though the learner spoke and is learning {target}. Only corrected, word and "
+    "sentence are in {target}."
+)
+
 _TASKS = {
-    "correct": "The learner said the current sentence correctly. corrected is the current sentence. explanation names the grammar they got right and says they can ask a question or say next. next_phrase_en is empty.",
-    "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. explanation: you said ..., the correct form is ..., because ... . Ask them to try again. next_phrase_en is empty.",
-    "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. explanation: you said ..., the correct form is ..., because ... . Ask them to try again. next_phrase_en is empty.",
-    "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. explanation: what they said, the correct sentence and why; if nothing was wrong, say which grammar is right. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked a question about the current sentence or the language. Answer it directly in explanation. No praise and no new sentence. corrected and next_phrase_en are empty, example strings are empty.",
-    "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. explanation: only its grammar, do not repeat the whole sentence. next_phrase_en is the English meaning of corrected.",
-    "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form, explanation breaks it down.",
+    "correct": "The learner said the current sentence correctly. corrected is the current sentence. intro names the grammar they got right and says they can ask a question or say next. next_phrase_en is empty.",
+    "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: what was wrong and why, and ask them to try again. next_phrase_en is empty.",
+    "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: what was wrong and why, and ask them to try again. next_phrase_en is empty.",
+    "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: only if something was wrong, what and why, otherwise empty. next_phrase_en is the English meaning of corrected.",
+    "question": "The learner asked a question about the current sentence or the language. Answer it directly in intro. No praise and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected.",
+    "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
 }
 NEW_PHRASE_TASKS = {"next"}
 CORRECTION_TASKS = {"close", "wrong", "own", "translate"}
 
 
 def _usable(task: str, data: dict) -> bool:
-    if not data.get("explanation"):
+    if task == "question":
+        return bool(data.get("intro"))
+    if not (data.get("words") or data.get("intro")):
         return False
     if task in NEW_PHRASE_TASKS:
-        return bool(data.get("next_phrase_en") and data.get("pronunciation"))
+        return bool(data.get("next_phrase_en"))
     if task in CORRECTION_TASKS:
-        return bool(data.get("corrected") and data.get("meaning_native") and data.get("pronunciation"))
+        return bool(data.get("corrected") and data.get("meaning_native"))
     return True
 
 
@@ -189,6 +200,8 @@ async def generate_practice_turn(
     notes = load_grammar(target_lang)
     if notes:
         system += f"\n\nGrammar notes for {target}:\n{notes}"
+    language_rule = _LANGUAGE_RULE.format(native=native, target=target)
+    system += f"\n\n{language_rule}"  # last, after the target-language notes
     prompt = (
         f"Scene: {scene or 'not chosen yet'}. "
         f"said (the learner's words): {said!r}. "
@@ -201,12 +214,12 @@ async def generate_practice_turn(
         prompt += f"The new sentence must not be one of: {used or []}. "
     if feedback:
         prompt += feedback
+    prompt += f" {language_rule}"
     messages = [
         {"role": "system", "content": system},
         *(history or []),
         {"role": "user", "content": prompt},
     ]
-    backup = None  # usable, but the pronunciation is not in the learner's script
     for _ in range(2):
         limit = settings.coach_timeout
         if deadline is not None:
@@ -222,11 +235,8 @@ async def generate_practice_turn(
             continue
         data = _parse_practice_json(raw)
         if _usable(task, data):
-            said_as = data.get("pronunciation", "")
-            if not said_as or (script_share(said_as, native_lang) >= 0.8 and said_as != data["meaning_native"]):
-                return data
-            backup = data
-    return backup
+            return data
+    return None
 
 
 ROLEPLAY_STYLE = (

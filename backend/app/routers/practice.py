@@ -26,7 +26,8 @@ from app.services import prism as prism_service
 from app.services import stt as stt_service
 from app.services import tts as tts_service
 from app.services import translate as translate_service
-from app.services.spoken import example_parts, keep_native_brackets, script_share, without_brackets
+from app.services import reply_format
+from app.services.spoken import without_brackets
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -290,10 +291,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     scene = (session.scene or "") if session else ""
     meaning, example = "", {"present": "", "past": "", "future": ""}
     spoken: list[tuple[str, str]] = []
-    pronunciation = ""
-    if last and last.practice_extra:  # still right while the sentence is unchanged
-        pronunciation = json.loads(last.practice_extra).get("pronunciation", "")
-
     if task is None:
         narration = phrases.say_again(body.native_lang)
     else:
@@ -302,9 +299,9 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             if m.sender == "user":
                 history.append({"role": "user", "content": m.narration_text or ""})
             elif history:  # the model expects the history to start with the learner
+                # Sentence only: an old explanation in the wrong language gets copied.
                 history.append({"role": "assistant", "content": json.dumps(
-                    {"corrected": m.target_text, "explanation": m.narration_text},
-                    ensure_ascii=False)})
+                    {"corrected": m.target_text}, ensure_ascii=False)})
         used = [r.target_en for r in replies if r.target_en]
         coach_args = dict(
             native_lang=body.native_lang,
@@ -333,8 +330,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 target_text = await _translate(
                     target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
         else:
-            narration = keep_native_brackets(strip_tags(out["explanation"]), body.native_lang)
-            meaning = strip_tags(out["meaning_native"])
             if task == "next":
                 difficulty = out.get("difficulty") or wanted
             elif task in ("own", "translate"):
@@ -342,10 +337,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
             if task != "question":
-                raw = {k: strip_tags(v) for k, v in out["example"].items()}
-                spoken = [part for v in raw.values()
-                          for part in example_parts(v, body.native_lang, body.target_lang)]
-                example = {k: keep_native_brackets(v, body.native_lang) for k, v in raw.items()}
                 sentence = "" if task == "correct" else without_brackets(strip_tags(out["corrected"]))
                 if task in ("own", "next", "translate"):
                     target_phrase_en = out["next_phrase_en"]
@@ -353,16 +344,25 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                         sentence = await _translate(
                             target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
                 target_text = sentence or expected
-                said_as = strip_tags(out.get("pronunciation", "")).replace("(", "").replace(")", "").strip()
-                if said_as and script_share(said_as, body.native_lang) >= 0.8 and _norm(said_as) != _norm(meaning):
-                    pronunciation = said_as
-                elif target_text != expected:
-                    pronunciation = ""
                 if body.target_lang == "en-IN":
                     target_phrase_en = target_text
 
-    if target_text != expected and (task is None or out is None):
-        pronunciation = ""
+            for key in ("intro", "meaning_native"):
+                out[key] = strip_tags(out[key])
+            out["words"] = [{k: strip_tags(v) for k, v in w.items()} for w in out["words"]]
+            out["example"] = {t: {k: strip_tags(v) for k, v in item.items()}
+                              for t, item in out["example"].items()}
+            if task == "question":
+                out["words"], out["example"] = [], {}
+            built = await reply_format.build(
+                out, "" if task == "question" else target_text,
+                body.native_lang, body.target_lang, deadline)
+            meaning, spoken = built["meaning"], built["spoken"]
+            example = built["example"]
+            narration = built["explanation"] or phrases.try_again(body.native_lang)
+
+    pronunciation = await reply_format.sound(
+        target_text, body.target_lang, body.native_lang, deadline) if target_text else ""
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)

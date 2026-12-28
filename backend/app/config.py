@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     prism_model: str = "sarvam-prism"
     llm_base_url: str = "https://api.sarvam.ai/v1"
     llm_model: str = "sarvam-105b-conversations"
+    transliterate_url: str = "https://api.sarvam.ai/transliterate"
     translate_url: str = "https://api.sarvam.ai/translate"
     translate_model: str = "sarvam-translate:v1"
     tts_stream_url: str = "https://api.sarvam.ai/text-to-speech/stream"

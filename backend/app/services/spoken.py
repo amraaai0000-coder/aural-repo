@@ -18,22 +18,3 @@ def script_share(text: str, lang: str) -> float:
     low, high = _SCRIPTS.get(lang[:2], (0, 0x10FFFF))
     letters = [c for c in text or "" if c.isalpha()]
     return sum(low <= ord(c) <= high for c in letters) / len(letters) if letters else 0.0
-
-
-def keep_native_brackets(text: str, native_lang: str) -> str:
-    """Pronunciation must be in the learner's script; other brackets are dropped."""
-    def check(match):
-        inside = match.group(0)
-        wrong = any(c.isalpha() for c in inside) and script_share(inside, native_lang) < 0.8
-        return "" if wrong else inside
-
-    return _BRACKET.sub(check, text or "").strip()
-
-
-def example_parts(example: str, native_lang: str, target_lang: str) -> list[tuple[str, str]]:
-    """What the voice says for "lead-in: sentence (pronunciation) meaning", in screen order."""
-    head, _, tail = (example or "").partition("(")
-    lead, colon, sentence = head.rpartition(":")
-    rest = without_brackets("(" + tail) if tail else ""
-    parts = [(lead + colon, native_lang), (sentence, target_lang), (rest, native_lang)]
-    return [(text.strip(), lang) for text, lang in parts if any(c.isalnum() for c in text)]
