@@ -1,5 +1,7 @@
 """S3 storage for reply audio and voice previews."""
+import hashlib
 import os
+import re
 from functools import lru_cache
 
 from app.config import settings
@@ -55,6 +57,14 @@ def url(key: str, expires: int = 3600) -> str:
 
 def preview_key(voice_id: str) -> str:
     return f"{settings.s3_preview_prefix.strip('/')}/{voice_id}.mp3"
+
+
+def question_key(role_id: str, lang: str, voice_id: str, text: str) -> str:
+    """Shared by every learner: the same words in the same voice are one file."""
+    words = " ".join(re.sub(r"<[^<>\n]*>|\[[^\[\]\n]*\]", " ", text).split())
+    slug = hashlib.sha1(words.encode("utf-8")).hexdigest()[:20]
+    voice = re.sub(r"\W", "", voice_id)
+    return f"roleplay-audio/{role_id}/{lang}/{voice}-{slug}.mp3"
 
 
 def reply_key(user_id: str, audio_id: str) -> str:

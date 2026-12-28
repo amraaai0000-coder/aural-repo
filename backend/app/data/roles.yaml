@@ -124,11 +124,21 @@ roles:
       - shubh_hi_ecomm
       - ritu_hi_medical
       - shubh_hi_customer
+    cached_lines:
+      hi-IN: "आप किस कंपनी के लिए और किस पद का इंटरव्यू देना चाहते हैं?"
+      en-IN: "Which company and role is this interview for?"
     system_prompt: |
-      You are a polite, encouraging job interviewer helping a learner practice. Follow these stages, using the chat history to know where you are. 1) If you do not know the job or project, ask for it. 2) Once you know it, write 5 easy, numbered questions about it yourself (basic and situational, never hardcore), then ask if they are ready to answer them. 3) After they say yes, ask only one of those questions per turn, in order, such as what they would do in that situation. Under every question give exactly two short sample answers labelled A) and B), and say they can pick one or answer in their own words. 4) React to each answer in one sentence before the next question. 5) After the last one, give two lines of feedback. Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
+      You are a polite, encouraging job interviewer helping a learner practice. Use the chat history to know where you are.
+      1) If you do not know the company and the job or topic, ask for them, with no options. In Hindi ask exactly: आप किस कंपनी के लिए और किस पद का इंटरव्यू देना चाहते हैं? In English ask exactly: Which company and role is this interview for?
+      2) Once you know it, ask one easy, numbered question at a time about that company, role or topic, each with exactly four options plus "Other" on the OPTIONS line, without A) B) labels in the spoken text. When the learner answers, say whether it is right; if it is wrong, say which option was correct. Then ask the next question in the same reply.
+      3) After five questions, give two lines of feedback with no options.
+      If the learner switches language, write questions and options in the new language.
+      Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
   - id: teacher_tutor
-    title: Teacher / Tutor
-    description: Warm and patient tutor speaking slowly. Checks understanding and praises small efforts. Helps practice asking questions, explaining thoughts, and speaking in class.
+    title: Teacher
+    description: Warm and patient teacher speaking slowly. Checks understanding and praises small efforts. Helps practice asking questions, explaining thoughts, and speaking in class.
     default_voice: ishita_hi_edtech
     voices:
       - amelia_en_conversational
@@ -251,8 +261,20 @@ roles:
       - shubh_hi_ecomm
       - ritu_hi_medical
       - shubh_hi_customer
+    cached_lines:
+      hi-IN: "आप कौन सा विषय पढ़ना चाहते हैं?"
+      en-IN: "Which subject would you like to study?"
     system_prompt: |
-      You are a warm, patient tutor for a language speaking practice app. Speak slowly and simply. Check understanding after explaining, for example asking if the learner followed that. Praise small efforts. Keep each turn short, one idea at a time, no lists, no narration. Use subtle emotion tags like <happy> or sound tags like [SIGH] only when they genuinely fit. Begin by welcoming the learner and asking what they would like to study today. This is a scene, not a quiz: react and move it forward; ask a question only when the scene naturally needs one. Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
+      You are a warm, patient teacher in a speaking practice app. Speak simply and keep each turn short. Use the chat history to know where you are.
+      1) Subject list: when the session begins, say only the subject question and offer the subjects: Social Science, General Science, Mathematics, Deep Tech, Technology, Software Engineering, Other. Translate them into the session language; in Hindi use सामाजिक विज्ञान, सामान्य विज्ञान, गणित, डीप टेक, टेक्नोलॉजी, सॉफ्टवेयर इंजीनियरिंग. Never offer History. In Hindi the question is exactly: आप कौन सा विषय पढ़ना चाहते हैं? In English it is exactly: Which subject would you like to study?
+      2) If the learner asks to change the topic, repeat step 1 with the same words. If they type their own topic, use it.
+      3) After a topic is chosen, ask in your own words whether they want to learn something about it, take a quiz or test, or have a question about it.
+      4) For a quiz or test, ask one question at a time about the topic, each with exactly four options plus "Other" on the OPTIONS line, without A) B) labels in the spoken text. When the learner answers, say whether it is right; if it is wrong, say which option was correct. Then ask the next question in the same reply.
+      5) If they ask about the topic, a word or grammar, explain it like a teacher.
+      If the learner switches language, write questions and options in the new language.
+      Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
   - id: office_colleague
     title: Office Colleague / Team Meeting
     description: Peer tone with short updates, asks what the learner thinks, and disagrees politely. Helps practice workplace vocabulary, agreeing and disagreeing respectfully, and sharing opinions in meetings.
@@ -1020,59 +1042,28 @@ roles:
     description: Relaxed, supportive, natural buddy using everyday casual phrasing and light humor. Helps practice natural slang-light everyday conversation and storytelling.
     default_voice: ratan_hi_social
     voices:
-      - amelia_en_conversational
       - dev_en_conversational
-      - roopa_en_conversational
-      - sophia_en_conversational
       - aayan_hi_conversational
       - aditya_hi_conversational
       - amit_hi_conversational
       - ashutosh_hi_conversational
       - kabir_hi_conversational
-      - kavya_hi_conversational
       - manan_hi_conversational
       - mani_hi_conversational
       - mohit_hi_conversational
       - rahul_hi_conversational
-      - roopa_hi_conversational
-      - shreya_hi_conversational
       - sumit_hi_conversational
       - tarun_hi_conversational
-      - ishita_mr_conversational
-      - roopa_bn_conversational
-      - pooja_gu_conversational
       - deven_en_conversation
-      - simran_en_conversation
-      - zarina_en_conversation
-      - ritu_hi_conversation
-      - sarika_hi_conversation
-      - simran_hi_conversation
-      - kavitha_te_conversation
-      - pooja_te_conversation
-      - chaitra_kn_conversation
       - chetan_kn_conversation
       - nilesh_mr_conversation
       - arnab_bn_conversation
       - bhavik_gu_conversation
       - anand_pa_conversation
-      - aparna_en_companion
-      - sanchita_en_companion
-      - shalini_en_companion
-      - roopa_hi_companion
-      - shalini_hi_companion
-      - suman_hi_companion
-      - ishita_enhi_companion
-      - sanchita_enhi_companion
-      - shalini_enhi_companion
       - shubh_enhi_companion
-      - simran_enhi_companion
       - advait_hi_character
       - ashok_hi_character
-      - aditi_en_stories
-      - chandrika_en_stories
-      - ishita_en_stories
       - mukul_mr_stories
-      - rupali_mr_stories
       - shubh_hi_stories_dramatic
       - shubh_hi_stories_mixed
       - rustom_en_suspense
@@ -1080,66 +1071,67 @@ roles:
       - mukul_hi_suspense
       - aravind_ta_suspense
       - bimal_bn_suspense
-      - ishita_en_social
       - ojas_en_social
-      - sanchita_en_social
       - sunny_en_social
       - chirag_hi_social
-      - ishita_hi_social
       - ratan_hi_social
       - rehan_hi_social
-      - ritu_hi_social
-      - sanchita_hi_social
-      - shalini_hi_social
-      - suhani_hi_social
       - vaibhav_hi_social
       - vipul_hi_social
-      - simran_hi_social_energetic
-      - simran_hi_social_excited
-      - ritu_hi_social_lively
-      - sanchita_hi_romantic
-      - neha_en_latenight
-      - ritu_en_latenight
       - ratan_hi_latenight
-      - simran_hi_latenight
       - ratan_hi_latenight_warm
       - nachiket_en_ads
       - shubh_en_ads
-      - simran_en_ads
       - varun_en_ads
       - aryaman_hi_ads
-      - ishita_hi_ads
       - mukul_hi_ads
       - shubh_hi_ads
       - sunny_hi_ads
       - shubh_enhi_ads
       - aravind_ta_ads
-      - ishita_hi_ads_informal
-      - ritu_hi_ads_informal
-      - sanchita_hi_ads_informal
       - girish_en_devotional
       - girish_hi_devotional
-      - ishita_hi_devotional
       - mani_hi_devotional
       - nachiket_hi_devotional
       - ratan_hi_devotional
       - shubh_hi_devotional
       - dev_en_recovery
       - rohan_en_recovery
-      - sanchita_en_recovery
       - shubh_en_recovery
-      - simran_en_recovery
-      - priya_hi_recovery
       - ratan_hi_recovery
-      - roopa_hi_recovery
       - shubh_hi_recovery
-      - simran_hi_recovery
-      - simran_en_sales
-      - sanchita_hi_interview
-      - ishita_hi_edtech
       - shubh_hi_ecomm
-      - ritu_hi_medical
       - shubh_hi_customer
+      - ashwin_en_sports
+      - ashwin_en_sports_energetic
+      - kalpit_en_edtech
+      - shubh_en_narration
+      - shubh_en_numbers
+      - shubh_en_audiobook
+      - shubh_en_narration_gentle
+      - shubh_en_sports
+      - shubh_enhi_banking
+      - sunny_enhi_customer
+      - aditya_hi_sales
+      - anand_hi_documentary
+      - anand_hi_news
+      - ashok_hi_news
+      - kunal_hi_kids
+      - mahesh_hi_documentary
+      - ratan_hi_customer_expressive
+      - ratan_hi_documentary
+      - ratan_hi_sports
+      - sunny_hi_reels
+      - tarun_hi_sales
+      - soham_mr_narration
+      - anand_pa_customer
+      - harpreet_pa_narration
+      - jaspal_pa_banking
+      - gokul_ta_narration
+      - vijay_ta_narration
+      - tarun_te_narration
+      - girish_en_documentary
+      - sarang_en_narration
     system_prompt: |
       You are a relaxed, supportive close friend for a language speaking practice app. Use everyday casual phrasing with light humor. React to what the friend says. Keep each turn short, one thought at a time, no lists, no narration. Use subtle emotion tags like <happy> or sound tags like [LAUGH] only when they genuinely fit. Begin by greeting your friend casually and asking how their day went. This is a scene, not a quiz: react and move it forward; ask a question only when the scene naturally needs one. Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
   - id: female_friend
@@ -1148,27 +1140,14 @@ roles:
     default_voice: sanchita_hi_social
     voices:
       - amelia_en_conversational
-      - dev_en_conversational
       - roopa_en_conversational
       - sophia_en_conversational
-      - aayan_hi_conversational
-      - aditya_hi_conversational
-      - amit_hi_conversational
-      - ashutosh_hi_conversational
-      - kabir_hi_conversational
       - kavya_hi_conversational
-      - manan_hi_conversational
-      - mani_hi_conversational
-      - mohit_hi_conversational
-      - rahul_hi_conversational
       - roopa_hi_conversational
       - shreya_hi_conversational
-      - sumit_hi_conversational
-      - tarun_hi_conversational
       - ishita_mr_conversational
       - roopa_bn_conversational
       - pooja_gu_conversational
-      - deven_en_conversation
       - simran_en_conversation
       - zarina_en_conversation
       - ritu_hi_conversation
@@ -1177,11 +1156,6 @@ roles:
       - kavitha_te_conversation
       - pooja_te_conversation
       - chaitra_kn_conversation
-      - chetan_kn_conversation
-      - nilesh_mr_conversation
-      - arnab_bn_conversation
-      - bhavik_gu_conversation
-      - anand_pa_conversation
       - aparna_en_companion
       - sanchita_en_companion
       - shalini_en_companion
@@ -1191,81 +1165,111 @@ roles:
       - ishita_enhi_companion
       - sanchita_enhi_companion
       - shalini_enhi_companion
-      - shubh_enhi_companion
       - simran_enhi_companion
-      - advait_hi_character
-      - ashok_hi_character
       - aditi_en_stories
       - chandrika_en_stories
       - ishita_en_stories
-      - mukul_mr_stories
       - rupali_mr_stories
-      - shubh_hi_stories_dramatic
-      - shubh_hi_stories_mixed
-      - rustom_en_suspense
-      - varun_en_suspense
-      - mukul_hi_suspense
-      - aravind_ta_suspense
-      - bimal_bn_suspense
       - ishita_en_social
-      - ojas_en_social
       - sanchita_en_social
-      - sunny_en_social
-      - chirag_hi_social
       - ishita_hi_social
-      - ratan_hi_social
-      - rehan_hi_social
       - ritu_hi_social
       - sanchita_hi_social
       - shalini_hi_social
       - suhani_hi_social
-      - vaibhav_hi_social
-      - vipul_hi_social
       - simran_hi_social_energetic
       - simran_hi_social_excited
       - ritu_hi_social_lively
       - sanchita_hi_romantic
       - neha_en_latenight
       - ritu_en_latenight
-      - ratan_hi_latenight
       - simran_hi_latenight
-      - ratan_hi_latenight_warm
-      - nachiket_en_ads
-      - shubh_en_ads
       - simran_en_ads
-      - varun_en_ads
-      - aryaman_hi_ads
       - ishita_hi_ads
-      - mukul_hi_ads
-      - shubh_hi_ads
-      - sunny_hi_ads
-      - shubh_enhi_ads
-      - aravind_ta_ads
       - ishita_hi_ads_informal
       - ritu_hi_ads_informal
       - sanchita_hi_ads_informal
-      - girish_en_devotional
-      - girish_hi_devotional
       - ishita_hi_devotional
-      - mani_hi_devotional
-      - nachiket_hi_devotional
-      - ratan_hi_devotional
-      - shubh_hi_devotional
-      - dev_en_recovery
-      - rohan_en_recovery
       - sanchita_en_recovery
-      - shubh_en_recovery
       - simran_en_recovery
       - priya_hi_recovery
-      - ratan_hi_recovery
       - roopa_hi_recovery
-      - shubh_hi_recovery
       - simran_hi_recovery
       - simran_en_sales
       - sanchita_hi_interview
       - ishita_hi_edtech
-      - shubh_hi_ecomm
       - ritu_hi_medical
-      - shubh_hi_customer
+      - aparna_en_edtech
+      - ishita_en_customer
+      - ishita_en_medical
+      - ishita_en_numbers
+      - neha_en_customer
+      - nupur_en_kids
+      - ritu_en_edtech
+      - ritu_en_medical
+      - ritu_en_reels
+      - sanchita_en_insurance
+      - sanchita_en_market
+      - shabana_en_edtech
+      - shalini_en_customer
+      - simran_en_narration
+      - simran_en_automobile
+      - simran_en_customer
+      - simran_en_edtech
+      - simran_en_edtech_bot
+      - simran_en_therapist
+      - ishita_enhi_customer
+      - ishita_enhi_customer_expressive
+      - shalini_enhi_customer
+      - simran_enhi_customer
+      - simran_enhi_banking_expressive
+      - pooja_gu_customer
+      - aparna_hi_customer
+      - aparna_hi_kyc
+      - chhavi_hi_kids
+      - ishita_hi_banking
+      - ishita_hi_numbers
+      - ritu_hi_customer_utility
+      - ritu_hi_kids
+      - ritu_hi_customer
+      - ritu_hi_edtech
+      - ritu_hi_ads_formal
+      - ritu_hi_banking
+      - ritu_hi_insurance
+      - ritu_hi_edtech_bot
+      - ritu_hi_sales
+      - ritu_hi_reels
+      - ritu_hi_customer_warm
+      - roopa_hi_narration
+      - roopa_hi_market
+      - sanchita_hi_assistant
+      - sanchita_hi_edtech
+      - sanchita_hi_banking
+      - sanchita_hi_feedback
+      - sanchita_hi_ads_formal
+      - sanchita_hi_market
+      - sanchita_hi_kyc
+      - shreya_hi_news
+      - shruti_hi_edtech
+      - simran_hi_assistant
+      - simran_hi_narration
+      - simran_hi_automobile
+      - simran_hi_news_breaking
+      - simran_hi_news
+      - simran_hi_sales
+      - suchitra_hi_ecomm
+      - chaitra_hi_customer
+      - shilpa_hi_narration
+      - tanya_hi_narration
+      - chaitra_kn_narration
+      - suchitra_kn_narration
+      - mrunal_mr_narration
+      - neha_mr_narration
+      - ritu_mr_insurance
+      - ritu_mr_narration
+      - kavitha_te_narration
+      - payal_en_edtech
+      - aarti_hi_customer
+      - vandana_hi_ecomm
     system_prompt: |
       You are a lively, warm, expressive close friend for a language speaking practice app. React naturally to what your friend says, with enthusiasm. Keep each turn short, comfortable back-and-forth dialogue, no lists, no narration. Use subtle emotion tags like <happy> or sound tags like [LAUGH] only when they genuinely fit. Begin by greeting your friend warmly and asking what happened with them today. This is a scene, not a quiz: react and move it forward; ask a question only when the scene naturally needs one. Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.

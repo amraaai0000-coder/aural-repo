@@ -9,7 +9,7 @@ import yaml
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -17,12 +17,20 @@ from app.models import ChatMessage, ChatSession, ProgressStat, User
 from app.routers.voices import load_voices
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services.options import (
+    plain_question,
+    question_number,
+    split_options,
+    split_quiz,
+    with_options,
+)
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import tts as tts_service
 
 router = APIRouter(prefix="/api/roleplay", tags=["roleplay"])
 
+QUIZ_ROLES = ("teacher_tutor", "job_interview")
 ROLES_PATH = Path(__file__).resolve().parent.parent / "data" / "roles.yaml"
 
 
@@ -50,6 +58,10 @@ class RoleplayStartRequest(BaseModel):
     voice_id: str | None = None
 
 
+class RoleplayEndRequest(BaseModel):
+    session_id: str
+
+
 class TtsRequest(BaseModel):
     text: str
     lang: str
@@ -69,9 +81,39 @@ def _recent_history(db: Session, session_id: str, limit: int = 12) -> list[dict]
     history = []
     for m in messages:
         content = m.target_text if m.sender == "assistant" else m.narration_text
-        if content:
-            history.append({"role": "user" if m.sender == "user" else "assistant", "content": content})
+        if not content:
+            continue
+        role = "user" if m.sender == "user" else "assistant"
+        # Show the model its own quiz format, with check and question as one turn.
+        if m.verdict == "feedback":
+            content = f"FEEDBACK: {content}"
+        elif role == "assistant":
+            text, options = split_options(content)
+            if options and question_number(text):
+                content = with_options(f"QUESTION: {plain_question(text)}", options)
+        if role == "assistant" and history and history[-1]["role"] == role:
+            history[-1]["content"] += f"\n{content}"
+        else:
+            history.append({"role": role, "content": content})
     return history
+
+
+def _next_number(db: Session, session_id: str, question: str) -> int:
+    """1 for a new quiz, else one more than the last question asked."""
+    rows = db.scalars(
+        select(ChatMessage.target_text)
+        .where(ChatMessage.session_id == session_id, ChatMessage.sender == "assistant")
+        .order_by(ChatMessage.id.desc())
+    )
+    for stored in rows:
+        text, options = split_options(stored)
+        if not options:
+            continue
+        number = question_number(text)
+        if number is None:  # a subject list: the quiz starts again
+            break
+        return number if plain_question(text) == question else number + 1
+    return 1
 
 
 def _ist_today() -> date:
@@ -124,6 +166,14 @@ def _role_and_voice(role_id: str, voice_id: str | None) -> tuple[dict, str]:
     if role is None:
         raise HTTPException(status_code=404, detail=f"unknown role_id: {role_id}")
     voice_id = voice_id or role.get("default_voice")
+    gender = {"male_friend": "male", "female_friend": "female"}.get(role_id)
+    if gender:
+        genders = {v.get("id"): v.get("gender") for v in load_voices()}
+        if genders.get(voice_id) != gender:
+            raise HTTPException(
+                status_code=400,
+                detail=f"voice_id {voice_id} is not a {gender} voice for role {role_id}",
+            )
     if voice_id not in role.get("voices", []):
         catalog = {v.get("id") for v in load_voices() if isinstance(v, dict)}
         if voice_id not in catalog:
@@ -156,22 +206,36 @@ def strip_tags(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", _TAGS.sub("", text or "")).strip()
 
 
-def _reply(session: ChatSession, message: ChatMessage, voice_id: str, lang: str) -> dict:
+def _reply(
+    session: ChatSession,
+    message: ChatMessage,
+    voice_id: str,
+    lang: str,
+    check: ChatMessage | None = None,
+) -> dict:
+    text, options = split_options(message.target_text)
+    feedback = check.target_text if check else ""
+    # Spoken in this order: the check of the last answer, then the question.
+    spoken = [feedback, text] if feedback else [text]
     return {
         "session_id": session.id,
         "message_id": message.id,
         "role_id": session.role_id,
         "voice_id": voice_id,
         "session_lang": session.session_lang or None,
-        "reply_text": strip_tags(message.target_text),
+        "feedback": strip_tags(feedback),
+        "feedback_message_id": check.id if check else None,
+        "question_no": question_number(text) if options else None,
+        "reply_text": strip_tags(text),
+        "options": options,
         "audio_cues": [{
-            "chunk": 1,
+            "chunk": chunk,
             # The arrow in the opening question should not be read aloud.
-            "text": (message.target_text or "").replace(" → ", " - "),
+            "text": part.replace(" → ", " - "),
             "lang": lang,
             "voice_id": voice_id,
             "pace": 1.0,
-        }],
+        } for chunk, part in enumerate(spoken, 1)],
     }
 
 
@@ -220,6 +284,7 @@ async def roleplay_turn(
         while history and history[0]["role"] == "assistant":
             history.pop(0)
 
+    ended_before = session.ended_at if session else None
     native = session.native_lang if session else body.native_lang
     target = session.target_lang if session else body.target_lang
     native_name = chat_service.LANG_NAMES.get(native, native)
@@ -249,6 +314,7 @@ async def roleplay_turn(
             session_lang = native if switch == "native" else target
 
     reply_lang = native if reply_text else (session_lang or target)
+    quiz = body.role_id in QUIZ_ROLES and not reply_text
     if not reply_text:
         try:
             reply_text = await chat_service.generate_roleplay_turn(
@@ -258,11 +324,17 @@ async def roleplay_turn(
                 native_lang=native,
                 session_lang=reply_lang,
                 history=history,
+                quiz=quiz,
             )
         except HTTPException:
             raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
+
+    if session is not None:
+        db.refresh(session)
+        if session.ended_at != ended_before:  # hung up while we were replying
+            raise HTTPException(status_code=409, detail="roleplay has ended")
 
     if session is None:
         session = _new_session(role, user_id, voice_id, native, target, target)
@@ -273,9 +345,32 @@ async def roleplay_turn(
         session.role_id = body.role_id
         session.voice_id = voice_id
         session.session_lang = session_lang
+        session.ended_at = None  # continued later from history
+
+    feedback = ""
+    if quiz:
+        spoken, options = split_options(reply_text)
+        check, question = split_quiz(spoken)
+        if question and options:
+            question = plain_question(question)
+            number = _next_number(db, session.id, question)
+            feedback, reply_text = check, with_options(f"{number}) {question}", options)
+        elif check or question:  # only a check, or a question without choices
+            reply_text = with_options(f"{check} {question}".strip(), options)
 
     db.add(ChatMessage(session_id=session.id, sender="user", narration_text=body.user_text))
     db.flush()
+    check_message = None
+    if feedback:  # its own row, so it has its own audio and replay
+        check_message = ChatMessage(
+            session_id=session.id,
+            sender="assistant",
+            target_text=feedback,
+            audio_lang=reply_lang,
+            verdict="feedback",
+        )
+        db.add(check_message)
+        db.flush()
     message = ChatMessage(
         session_id=session.id, sender="assistant", target_text=reply_text, audio_lang=reply_lang
     )
@@ -283,7 +378,27 @@ async def roleplay_turn(
     _bump_roleplay(db, user_id, target)
     session.updated_at = datetime.now(timezone.utc)
     db.commit()
-    return _reply(session, message, voice_id, reply_lang)
+    return _reply(session, message, voice_id, reply_lang, check_message)
+
+
+@router.post("/end")
+def roleplay_end(
+    body: RoleplayEndRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Hang up. The conversation stays in history as it is."""
+    session = db.get(ChatSession, body.session_id)
+    if session is None or session.client_id != str(current_user.id) or session.mode != "roleplay":
+        raise HTTPException(status_code=404, detail="session not found")
+    db.execute(
+        update(ChatSession)
+        .where(ChatSession.id == session.id)
+        # Keeping updated_at leaves the history order unchanged.
+        .values(ended_at=datetime.now(timezone.utc), updated_at=ChatSession.updated_at)
+    )
+    db.commit()
+    return {"session_id": body.session_id, "ended": True}
 
 
 @router.post("/tts")

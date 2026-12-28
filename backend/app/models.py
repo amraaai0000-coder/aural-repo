@@ -24,6 +24,7 @@ class ChatSession(Base):
     # Roleplay: NULL = session from before this column, "" = waiting for the choice.
     session_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
     scene: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

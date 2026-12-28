@@ -1,67 +1,67 @@
 voices:
   - id: "aparna_en_edtech"
     name: "Aparna - Edtech"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 1
-    rank_roleplay:
+    rank_roleplay: 143
     default_role: ""
   - id: "kalpit_en_edtech"
     name: "Kalpit - Edtech"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 2
-    rank_roleplay:
+    rank_roleplay: 144
     default_role: ""
   - id: "payal_en_edtech"
     name: "Payal - Edtech"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 3
-    rank_roleplay:
+    rank_roleplay: 145
     default_role: ""
   - id: "ritu_en_edtech"
     name: "Ritu - Edtech"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 4
-    rank_roleplay:
+    rank_roleplay: 146
     default_role: ""
   - id: "shabana_en_edtech"
     name: "Shabana - Edtech"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 5
-    rank_roleplay:
+    rank_roleplay: 147
     default_role: ""
   - id: "simran_en_edtech"
     name: "Simran - Edtech"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 6
-    rank_roleplay:
+    rank_roleplay: 148
     default_role: ""
   - id: "ishita_hi_edtech"
     name: "Ishita - Edtech"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "edtech"
     language_label: "Hindi + 10 languages"
@@ -71,367 +71,367 @@ voices:
     default_role: ""
   - id: "ritu_hi_edtech"
     name: "Ritu - Edtech"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "edtech"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 8
-    rank_roleplay:
+    rank_roleplay: 149
     default_role: ""
   - id: "sanchita_hi_edtech"
     name: "Sanchita - Edtech"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "edtech"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 9
-    rank_roleplay:
+    rank_roleplay: 150
     default_role: ""
   - id: "shruti_hi_edtech"
     name: "Shruti - Edtech"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "edtech"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 10
-    rank_roleplay:
+    rank_roleplay: 151
     default_role: ""
   - id: "simran_en_edtech_bot"
     name: "Simran - Edtech Bot"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "edtech_bot"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 11
-    rank_roleplay:
+    rank_roleplay: 152
     default_role: ""
   - id: "ritu_hi_edtech_bot"
     name: "Ritu - Edtech Bot"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "edtech_bot"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 12
-    rank_roleplay:
+    rank_roleplay: 153
     default_role: ""
   - id: "sarang_en_narration"
     name: "Sarang - Narration"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "narration"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 13
-    rank_roleplay:
+    rank_roleplay: 154
     default_role: ""
   - id: "shubh_en_narration"
     name: "Shubh - Narration"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "narration"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 14
-    rank_roleplay:
+    rank_roleplay: 155
     default_role: ""
   - id: "simran_en_narration"
     name: "Simran - Narration"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "narration"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 15
-    rank_roleplay:
+    rank_roleplay: 156
     default_role: ""
   - id: "roopa_hi_narration"
     name: "Roopa - Narration"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "narration"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 16
-    rank_roleplay:
+    rank_roleplay: 157
     default_role: ""
   - id: "shilpa_hi_narration"
     name: "Shilpa - Narration"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "narration"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 17
-    rank_roleplay:
+    rank_roleplay: 158
     default_role: ""
   - id: "simran_hi_narration"
     name: "Simran - Narration"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "narration"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 18
-    rank_roleplay:
+    rank_roleplay: 159
     default_role: ""
   - id: "tanya_hi_narration"
     name: "Tanya - Narration"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "narration"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 19
-    rank_roleplay:
+    rank_roleplay: 160
     default_role: ""
   - id: "gokul_ta_narration"
     name: "Gokul - Narration"
-    gender: ""
+    gender: "male"
     language: "ta-IN"
     style: "narration"
     language_label: "Tamil + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 20
-    rank_roleplay:
+    rank_roleplay: 161
     default_role: ""
   - id: "vijay_ta_narration"
     name: "Vijay - Narration"
-    gender: ""
+    gender: "male"
     language: "ta-IN"
     style: "narration"
     language_label: "Tamil + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 21
-    rank_roleplay:
+    rank_roleplay: 162
     default_role: ""
   - id: "kavitha_te_narration"
     name: "Kavitha - Narration"
-    gender: ""
+    gender: "female"
     language: "te-IN"
     style: "narration"
     language_label: "Telugu + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 22
-    rank_roleplay:
+    rank_roleplay: 163
     default_role: ""
   - id: "tarun_te_narration"
     name: "Tarun - Narration"
-    gender: ""
+    gender: "male"
     language: "te-IN"
     style: "narration"
     language_label: "Telugu + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 23
-    rank_roleplay:
+    rank_roleplay: 164
     default_role: ""
   - id: "chaitra_kn_narration"
     name: "Chaitra - Narration"
-    gender: ""
+    gender: "female"
     language: "kn-IN"
     style: "narration"
     language_label: "Kannada + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 24
-    rank_roleplay:
+    rank_roleplay: 165
     default_role: ""
   - id: "suchitra_kn_narration"
     name: "Suchitra - Narration"
-    gender: ""
+    gender: "female"
     language: "kn-IN"
     style: "narration"
     language_label: "Kannada + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 25
-    rank_roleplay:
+    rank_roleplay: 166
     default_role: ""
   - id: "mrunal_mr_narration"
     name: "Mrunal - Narration"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "narration"
     language_label: "Marathi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 26
-    rank_roleplay:
+    rank_roleplay: 167
     default_role: ""
   - id: "neha_mr_narration"
     name: "Neha - Narration"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "narration"
     language_label: "Marathi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 27
-    rank_roleplay:
+    rank_roleplay: 168
     default_role: ""
   - id: "ritu_mr_narration"
     name: "Ritu - Narration"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "narration"
     language_label: "Marathi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 28
-    rank_roleplay:
+    rank_roleplay: 169
     default_role: ""
   - id: "soham_mr_narration"
     name: "Soham - Narration"
-    gender: ""
+    gender: "male"
     language: "mr-IN"
     style: "narration"
     language_label: "Marathi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 29
-    rank_roleplay:
+    rank_roleplay: 170
     default_role: ""
   - id: "harpreet_pa_narration"
     name: "Harpreet - Narration"
-    gender: ""
+    gender: "male"
     language: "pa-IN"
     style: "narration"
     language_label: "Punjabi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 30
-    rank_roleplay:
+    rank_roleplay: 171
     default_role: ""
   - id: "shubh_en_narration_gentle"
     name: "Shubh - Narration Gentle"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "narration_gentle"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 31
-    rank_roleplay:
+    rank_roleplay: 172
     default_role: ""
   - id: "girish_en_documentary"
     name: "Girish - Documentary"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "documentary"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 32
-    rank_roleplay:
+    rank_roleplay: 173
     default_role: ""
   - id: "anand_hi_documentary"
     name: "Anand - Documentary"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "documentary"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 33
-    rank_roleplay:
+    rank_roleplay: 174
     default_role: ""
   - id: "mahesh_hi_documentary"
     name: "Mahesh - Documentary"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "documentary"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 34
-    rank_roleplay:
+    rank_roleplay: 175
     default_role: ""
   - id: "ratan_hi_documentary"
     name: "Ratan - Documentary"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "documentary"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 35
-    rank_roleplay:
+    rank_roleplay: 176
     default_role: ""
   - id: "anand_hi_news"
     name: "Anand - News"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "news"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 36
-    rank_roleplay:
+    rank_roleplay: 177
     default_role: ""
   - id: "ashok_hi_news"
     name: "Ashok - News"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "news"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 37
-    rank_roleplay:
+    rank_roleplay: 178
     default_role: ""
   - id: "shreya_hi_news"
     name: "Shreya - News"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "news"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 38
-    rank_roleplay:
+    rank_roleplay: 179
     default_role: ""
   - id: "simran_hi_news"
     name: "Simran - News"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "news"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 39
-    rank_roleplay:
+    rank_roleplay: 180
     default_role: ""
   - id: "simran_hi_news_breaking"
     name: "Simran - News Breaking"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "news_breaking"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 40
-    rank_roleplay:
+    rank_roleplay: 181
     default_role: ""
   - id: "sanchita_hi_assistant"
     name: "Sanchita - Assistant"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "assistant"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 41
-    rank_roleplay:
+    rank_roleplay: 182
     default_role: ""
   - id: "simran_hi_assistant"
     name: "Simran - Assistant"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "assistant"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 42
-    rank_roleplay:
+    rank_roleplay: 183
     default_role: ""
   - id: "shubh_en_audiobook"
     name: "Shubh - Audiobook"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "audiobook"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 43
-    rank_roleplay:
+    rank_roleplay: 184
     default_role: ""
   - id: "sanchita_hi_interview"
     name: "Sanchita - Interview"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "interview"
     language_label: "Hindi + 10 languages"
@@ -441,147 +441,147 @@ voices:
     default_role: ""
   - id: "sanchita_hi_feedback"
     name: "Sanchita - Feedback"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "feedback"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 45
-    rank_roleplay:
+    rank_roleplay: 185
     default_role: ""
   - id: "ishita_en_numbers"
     name: "Ishita - Numbers"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "numbers"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 46
-    rank_roleplay:
+    rank_roleplay: 186
     default_role: ""
   - id: "shubh_en_numbers"
     name: "Shubh - Numbers"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "numbers"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 47
-    rank_roleplay:
+    rank_roleplay: 187
     default_role: ""
   - id: "ishita_hi_numbers"
     name: "Ishita - Numbers"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "numbers"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 48
-    rank_roleplay:
+    rank_roleplay: 188
     default_role: ""
   - id: "ritu_hi_customer_utility"
     name: "Ritu - Customer Utility"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer_utility"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 49
-    rank_roleplay:
+    rank_roleplay: 189
     default_role: ""
   - id: "ritu_hi_customer_warm"
     name: "Ritu - Customer Warm"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer_warm"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 50
-    rank_roleplay:
+    rank_roleplay: 190
     default_role: ""
   - id: "ishita_en_customer"
     name: "Ishita - Customer"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "customer"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 51
-    rank_roleplay:
+    rank_roleplay: 191
     default_role: ""
   - id: "neha_en_customer"
     name: "Neha - Customer"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "customer"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 52
-    rank_roleplay:
+    rank_roleplay: 192
     default_role: ""
   - id: "shalini_en_customer"
     name: "Shalini - Customer"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "customer"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 53
-    rank_roleplay:
+    rank_roleplay: 193
     default_role: ""
   - id: "simran_en_customer"
     name: "Simran - Customer"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "customer"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 54
-    rank_roleplay:
+    rank_roleplay: 194
     default_role: ""
   - id: "aarti_hi_customer"
     name: "Aarti - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 55
-    rank_roleplay:
+    rank_roleplay: 195
     default_role: ""
   - id: "aparna_hi_customer"
     name: "Aparna - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 56
-    rank_roleplay:
+    rank_roleplay: 196
     default_role: ""
   - id: "chaitra_hi_customer"
     name: "Chaitra - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 57
-    rank_roleplay:
+    rank_roleplay: 197
     default_role: ""
   - id: "ritu_hi_customer"
     name: "Ritu - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 58
-    rank_roleplay:
+    rank_roleplay: 198
     default_role: ""
   - id: "shubh_hi_customer"
     name: "Shubh - Customer"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi + 10 languages"
@@ -591,147 +591,147 @@ voices:
     default_role: ""
   - id: "ishita_enhi_customer"
     name: "Ishita - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 60
-    rank_roleplay:
+    rank_roleplay: 199
     default_role: ""
   - id: "shalini_enhi_customer"
     name: "Shalini - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 61
-    rank_roleplay:
+    rank_roleplay: 200
     default_role: ""
   - id: "simran_enhi_customer"
     name: "Simran - Customer"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 62
-    rank_roleplay:
+    rank_roleplay: 201
     default_role: ""
   - id: "sunny_enhi_customer"
     name: "Sunny - Customer"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "customer"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 63
-    rank_roleplay:
+    rank_roleplay: 202
     default_role: ""
   - id: "pooja_gu_customer"
     name: "Pooja - Customer"
-    gender: ""
+    gender: "female"
     language: "gu-IN"
     style: "customer"
     language_label: "Gujarati + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 64
-    rank_roleplay:
+    rank_roleplay: 203
     default_role: ""
   - id: "anand_pa_customer"
     name: "Anand - Customer"
-    gender: ""
+    gender: "male"
     language: "pa-IN"
     style: "customer"
     language_label: "Punjabi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 65
-    rank_roleplay:
+    rank_roleplay: 204
     default_role: ""
   - id: "ishita_hi_banking"
     name: "Ishita - Banking"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "banking"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 66
-    rank_roleplay:
+    rank_roleplay: 205
     default_role: ""
   - id: "ritu_hi_banking"
     name: "Ritu - Banking"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "banking"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 67
-    rank_roleplay:
+    rank_roleplay: 206
     default_role: ""
   - id: "sanchita_hi_banking"
     name: "Sanchita - Banking"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "banking"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 68
-    rank_roleplay:
+    rank_roleplay: 207
     default_role: ""
   - id: "shubh_enhi_banking"
     name: "Shubh - Banking"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "banking"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 69
-    rank_roleplay:
+    rank_roleplay: 208
     default_role: ""
   - id: "jaspal_pa_banking"
     name: "Jaspal - Banking"
-    gender: ""
+    gender: "male"
     language: "pa-IN"
     style: "banking"
     language_label: "Punjabi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 70
-    rank_roleplay:
+    rank_roleplay: 209
     default_role: ""
   - id: "simran_enhi_banking_expressive"
     name: "Simran - Banking Expressive"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "banking_expressive"
     language_label: "Hindi & English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 71
-    rank_roleplay:
+    rank_roleplay: 210
     default_role: ""
   - id: "ishita_en_medical"
     name: "Ishita - Medical"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "medical"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 72
-    rank_roleplay:
+    rank_roleplay: 211
     default_role: ""
   - id: "ritu_en_medical"
     name: "Ritu - Medical"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "medical"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 73
-    rank_roleplay:
+    rank_roleplay: 212
     default_role: ""
   - id: "ritu_hi_medical"
     name: "Ritu - Medical"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "medical"
     language_label: "Hindi + 10 languages"
@@ -741,77 +741,77 @@ voices:
     default_role: ""
   - id: "aparna_hi_kyc"
     name: "Aparna - Kyc"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "kyc"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 75
-    rank_roleplay:
+    rank_roleplay: 213
     default_role: ""
   - id: "sanchita_hi_kyc"
     name: "Sanchita - Kyc"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "kyc"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 76
-    rank_roleplay:
+    rank_roleplay: 214
     default_role: ""
   - id: "sanchita_en_insurance"
     name: "Sanchita - Insurance"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "insurance"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 77
-    rank_roleplay:
+    rank_roleplay: 215
     default_role: ""
   - id: "ritu_hi_insurance"
     name: "Ritu - Insurance"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "insurance"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 78
-    rank_roleplay:
+    rank_roleplay: 216
     default_role: ""
   - id: "ritu_mr_insurance"
     name: "Ritu - Insurance"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "insurance"
     language_label: "Marathi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 79
-    rank_roleplay:
+    rank_roleplay: 217
     default_role: ""
   - id: "ritu_hi_ads_formal"
     name: "Ritu - Ads Formal"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads_formal"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 80
-    rank_roleplay:
+    rank_roleplay: 218
     default_role: ""
   - id: "sanchita_hi_ads_formal"
     name: "Sanchita - Ads Formal"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads_formal"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 81
-    rank_roleplay:
+    rank_roleplay: 219
     default_role: ""
   - id: "deven_en_conversation"
     name: "Deven - Conversation"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "conversation"
     language_label: "English + 10 languages"
@@ -821,7 +821,7 @@ voices:
     default_role: ""
   - id: "simran_en_conversation"
     name: "Simran - Conversation"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "conversation"
     language_label: "English + 10 languages"
@@ -831,7 +831,7 @@ voices:
     default_role: ""
   - id: "zarina_en_conversation"
     name: "Zarina - Conversation"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "conversation"
     language_label: "English + 10 languages"
@@ -841,7 +841,7 @@ voices:
     default_role: ""
   - id: "ritu_hi_conversation"
     name: "Ritu - Conversation"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversation"
     language_label: "Hindi + 10 languages"
@@ -851,7 +851,7 @@ voices:
     default_role: ""
   - id: "sarika_hi_conversation"
     name: "Sarika - Conversation"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversation"
     language_label: "Hindi + 10 languages"
@@ -861,7 +861,7 @@ voices:
     default_role: ""
   - id: "simran_hi_conversation"
     name: "Simran - Conversation"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversation"
     language_label: "Hindi + 10 languages"
@@ -871,7 +871,7 @@ voices:
     default_role: ""
   - id: "kavitha_te_conversation"
     name: "Kavitha - Conversation"
-    gender: ""
+    gender: "female"
     language: "te-IN"
     style: "conversation"
     language_label: "Telugu + 10 languages"
@@ -881,7 +881,7 @@ voices:
     default_role: ""
   - id: "pooja_te_conversation"
     name: "Pooja - Conversation"
-    gender: ""
+    gender: "female"
     language: "te-IN"
     style: "conversation"
     language_label: "Telugu + 10 languages"
@@ -891,7 +891,7 @@ voices:
     default_role: ""
   - id: "chaitra_kn_conversation"
     name: "Chaitra - Conversation"
-    gender: ""
+    gender: "female"
     language: "kn-IN"
     style: "conversation"
     language_label: "Kannada + 10 languages"
@@ -901,7 +901,7 @@ voices:
     default_role: ""
   - id: "chetan_kn_conversation"
     name: "Chetan - Conversation"
-    gender: ""
+    gender: "male"
     language: "kn-IN"
     style: "conversation"
     language_label: "Kannada + 10 languages"
@@ -911,7 +911,7 @@ voices:
     default_role: ""
   - id: "nilesh_mr_conversation"
     name: "Nilesh - Conversation"
-    gender: ""
+    gender: "male"
     language: "mr-IN"
     style: "conversation"
     language_label: "Marathi + 10 languages"
@@ -921,7 +921,7 @@ voices:
     default_role: ""
   - id: "arnab_bn_conversation"
     name: "Arnab - Conversation"
-    gender: ""
+    gender: "male"
     language: "bn-IN"
     style: "conversation"
     language_label: "Bengali + 10 languages"
@@ -931,7 +931,7 @@ voices:
     default_role: ""
   - id: "bhavik_gu_conversation"
     name: "Bhavik - Conversation"
-    gender: ""
+    gender: "male"
     language: "gu-IN"
     style: "conversation"
     language_label: "Gujarati + 10 languages"
@@ -941,7 +941,7 @@ voices:
     default_role: ""
   - id: "anand_pa_conversation"
     name: "Anand - Conversation"
-    gender: ""
+    gender: "male"
     language: "pa-IN"
     style: "conversation"
     language_label: "Punjabi + 10 languages"
@@ -951,7 +951,7 @@ voices:
     default_role: ""
   - id: "amelia_en_conversational"
     name: "Amelia - Conversational"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "conversational"
     language_label: "English + 10 languages"
@@ -961,7 +961,7 @@ voices:
     default_role: ""
   - id: "dev_en_conversational"
     name: "Dev - Conversational"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "conversational"
     language_label: "English + 10 languages"
@@ -971,7 +971,7 @@ voices:
     default_role: ""
   - id: "roopa_en_conversational"
     name: "Roopa - Conversational"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "conversational"
     language_label: "English + 10 languages"
@@ -981,7 +981,7 @@ voices:
     default_role: ""
   - id: "sophia_en_conversational"
     name: "Sophia - Conversational"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "conversational"
     language_label: "English + 10 languages"
@@ -991,7 +991,7 @@ voices:
     default_role: ""
   - id: "aayan_hi_conversational"
     name: "Aayan - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1001,7 +1001,7 @@ voices:
     default_role: ""
   - id: "aditya_hi_conversational"
     name: "Aditya - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1011,7 +1011,7 @@ voices:
     default_role: ""
   - id: "amit_hi_conversational"
     name: "Amit - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1021,7 +1021,7 @@ voices:
     default_role: ""
   - id: "ashutosh_hi_conversational"
     name: "Ashutosh - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1031,7 +1031,7 @@ voices:
     default_role: ""
   - id: "kabir_hi_conversational"
     name: "Kabir - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1041,7 +1041,7 @@ voices:
     default_role: ""
   - id: "kavya_hi_conversational"
     name: "Kavya - Conversational"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1051,7 +1051,7 @@ voices:
     default_role: ""
   - id: "manan_hi_conversational"
     name: "Manan - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1061,7 +1061,7 @@ voices:
     default_role: ""
   - id: "mani_hi_conversational"
     name: "Mani - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1071,7 +1071,7 @@ voices:
     default_role: ""
   - id: "mohit_hi_conversational"
     name: "Mohit - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1081,7 +1081,7 @@ voices:
     default_role: ""
   - id: "rahul_hi_conversational"
     name: "Rahul - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1091,7 +1091,7 @@ voices:
     default_role: ""
   - id: "roopa_hi_conversational"
     name: "Roopa - Conversational"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1101,7 +1101,7 @@ voices:
     default_role: ""
   - id: "shreya_hi_conversational"
     name: "Shreya - Conversational"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1111,7 +1111,7 @@ voices:
     default_role: ""
   - id: "sumit_hi_conversational"
     name: "Sumit - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1121,7 +1121,7 @@ voices:
     default_role: ""
   - id: "tarun_hi_conversational"
     name: "Tarun - Conversational"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "conversational"
     language_label: "Hindi + 10 languages"
@@ -1131,7 +1131,7 @@ voices:
     default_role: ""
   - id: "ishita_mr_conversational"
     name: "Ishita - Conversational"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "conversational"
     language_label: "Marathi + 10 languages"
@@ -1141,7 +1141,7 @@ voices:
     default_role: ""
   - id: "roopa_bn_conversational"
     name: "Roopa - Conversational"
-    gender: ""
+    gender: "female"
     language: "bn-IN"
     style: "conversational"
     language_label: "Bengali + 10 languages"
@@ -1151,7 +1151,7 @@ voices:
     default_role: ""
   - id: "pooja_gu_conversational"
     name: "Pooja - Conversational"
-    gender: ""
+    gender: "female"
     language: "gu-IN"
     style: "conversational"
     language_label: "Gujarati + 10 languages"
@@ -1161,37 +1161,37 @@ voices:
     default_role: ""
   - id: "ashwin_en_sports"
     name: "Ashwin - Sports"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "sports"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 117
-    rank_roleplay:
+    rank_roleplay: 220
     default_role: ""
   - id: "shubh_en_sports"
     name: "Shubh - Sports"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "sports"
     language_label: "English + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 118
-    rank_roleplay:
+    rank_roleplay: 221
     default_role: ""
   - id: "ratan_hi_sports"
     name: "Ratan - Sports"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "sports"
     language_label: "Hindi + 10 languages"
-    modes: ["practice"]
+    modes: ["practice", "roleplay"]
     rank_practice: 119
-    rank_roleplay:
+    rank_roleplay: 222
     default_role: ""
   - id: "shubh_hi_ads"
     name: "Shubh - Ads"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi + 10 languages"
@@ -1201,7 +1201,7 @@ voices:
     default_role: ""
   - id: "aparna_en_companion"
     name: "Aparna - Companion"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "companion"
     language_label: "English + 10 languages"
@@ -1211,7 +1211,7 @@ voices:
     default_role: ""
   - id: "sanchita_en_companion"
     name: "Sanchita - Companion"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "companion"
     language_label: "English + 10 languages"
@@ -1221,7 +1221,7 @@ voices:
     default_role: ""
   - id: "shalini_en_companion"
     name: "Shalini - Companion"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "companion"
     language_label: "English + 10 languages"
@@ -1231,7 +1231,7 @@ voices:
     default_role: ""
   - id: "roopa_hi_companion"
     name: "Roopa - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi + 10 languages"
@@ -1241,7 +1241,7 @@ voices:
     default_role: ""
   - id: "shalini_hi_companion"
     name: "Shalini - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi + 10 languages"
@@ -1251,7 +1251,7 @@ voices:
     default_role: ""
   - id: "suman_hi_companion"
     name: "Suman - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi + 10 languages"
@@ -1261,7 +1261,7 @@ voices:
     default_role: ""
   - id: "ishita_enhi_companion"
     name: "Ishita - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi & English + 10 languages"
@@ -1271,7 +1271,7 @@ voices:
     default_role: ""
   - id: "sanchita_enhi_companion"
     name: "Sanchita - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi & English + 10 languages"
@@ -1281,7 +1281,7 @@ voices:
     default_role: ""
   - id: "shalini_enhi_companion"
     name: "Shalini - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi & English + 10 languages"
@@ -1291,7 +1291,7 @@ voices:
     default_role: ""
   - id: "shubh_enhi_companion"
     name: "Shubh - Companion"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi & English + 10 languages"
@@ -1301,7 +1301,7 @@ voices:
     default_role: ""
   - id: "simran_enhi_companion"
     name: "Simran - Companion"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "companion"
     language_label: "Hindi & English + 10 languages"
@@ -1311,7 +1311,7 @@ voices:
     default_role: ""
   - id: "advait_hi_character"
     name: "Advait - Character"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "character"
     language_label: "Hindi + 10 languages"
@@ -1321,7 +1321,7 @@ voices:
     default_role: ""
   - id: "ashok_hi_character"
     name: "Ashok - Character"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "character"
     language_label: "Hindi + 10 languages"
@@ -1331,7 +1331,7 @@ voices:
     default_role: ""
   - id: "aditi_en_stories"
     name: "Aditi - Stories"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "stories"
     language_label: "English + 10 languages"
@@ -1341,7 +1341,7 @@ voices:
     default_role: ""
   - id: "chandrika_en_stories"
     name: "Chandrika - Stories"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "stories"
     language_label: "English + 10 languages"
@@ -1351,7 +1351,7 @@ voices:
     default_role: ""
   - id: "ishita_en_stories"
     name: "Ishita - Stories"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "stories"
     language_label: "English + 10 languages"
@@ -1361,7 +1361,7 @@ voices:
     default_role: ""
   - id: "mukul_mr_stories"
     name: "Mukul - Stories"
-    gender: ""
+    gender: "male"
     language: "mr-IN"
     style: "stories"
     language_label: "Marathi + 10 languages"
@@ -1371,7 +1371,7 @@ voices:
     default_role: ""
   - id: "rupali_mr_stories"
     name: "Rupali - Stories"
-    gender: ""
+    gender: "female"
     language: "mr-IN"
     style: "stories"
     language_label: "Marathi + 10 languages"
@@ -1381,7 +1381,7 @@ voices:
     default_role: ""
   - id: "shubh_hi_stories_dramatic"
     name: "Shubh - Stories Dramatic"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "stories_dramatic"
     language_label: "Hindi + 10 languages"
@@ -1391,7 +1391,7 @@ voices:
     default_role: ""
   - id: "shubh_hi_stories_mixed"
     name: "Shubh - Stories Mixed"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "stories_mixed"
     language_label: "Hindi + 10 languages"
@@ -1401,7 +1401,7 @@ voices:
     default_role: ""
   - id: "rustom_en_suspense"
     name: "Rustom - Suspense"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "suspense"
     language_label: "English + 10 languages"
@@ -1411,7 +1411,7 @@ voices:
     default_role: ""
   - id: "varun_en_suspense"
     name: "Varun - Suspense"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "suspense"
     language_label: "English + 10 languages"
@@ -1421,7 +1421,7 @@ voices:
     default_role: ""
   - id: "mukul_hi_suspense"
     name: "Mukul - Suspense"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "suspense"
     language_label: "Hindi + 10 languages"
@@ -1431,7 +1431,7 @@ voices:
     default_role: ""
   - id: "aravind_ta_suspense"
     name: "Aravind - Suspense"
-    gender: ""
+    gender: "male"
     language: "ta-IN"
     style: "suspense"
     language_label: "Tamil + 10 languages"
@@ -1441,7 +1441,7 @@ voices:
     default_role: ""
   - id: "bimal_bn_suspense"
     name: "Bimal - Suspense"
-    gender: ""
+    gender: "male"
     language: "bn-IN"
     style: "suspense"
     language_label: "Bengali + 10 languages"
@@ -1451,7 +1451,7 @@ voices:
     default_role: ""
   - id: "ishita_en_social"
     name: "Ishita - Social"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "social"
     language_label: "English + 10 languages"
@@ -1461,7 +1461,7 @@ voices:
     default_role: ""
   - id: "ojas_en_social"
     name: "Ojas - Social"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "social"
     language_label: "English + 10 languages"
@@ -1471,7 +1471,7 @@ voices:
     default_role: ""
   - id: "sanchita_en_social"
     name: "Sanchita - Social"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "social"
     language_label: "English + 10 languages"
@@ -1481,7 +1481,7 @@ voices:
     default_role: ""
   - id: "sunny_en_social"
     name: "Sunny - Social"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "social"
     language_label: "English + 10 languages"
@@ -1491,7 +1491,7 @@ voices:
     default_role: ""
   - id: "chirag_hi_social"
     name: "Chirag - Social"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1501,7 +1501,7 @@ voices:
     default_role: ""
   - id: "ishita_hi_social"
     name: "Ishita - Social"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1511,7 +1511,7 @@ voices:
     default_role: ""
   - id: "ratan_hi_social"
     name: "Ratan - Social"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1521,7 +1521,7 @@ voices:
     default_role: ""
   - id: "rehan_hi_social"
     name: "Rehan - Social"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1531,7 +1531,7 @@ voices:
     default_role: ""
   - id: "ritu_hi_social"
     name: "Ritu - Social"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1541,7 +1541,7 @@ voices:
     default_role: ""
   - id: "sanchita_hi_social"
     name: "Sanchita - Social"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1551,7 +1551,7 @@ voices:
     default_role: ""
   - id: "shalini_hi_social"
     name: "Shalini - Social"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1561,7 +1561,7 @@ voices:
     default_role: ""
   - id: "suhani_hi_social"
     name: "Suhani - Social"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1571,7 +1571,7 @@ voices:
     default_role: ""
   - id: "vaibhav_hi_social"
     name: "Vaibhav - Social"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1581,7 +1581,7 @@ voices:
     default_role: ""
   - id: "vipul_hi_social"
     name: "Vipul - Social"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "social"
     language_label: "Hindi + 10 languages"
@@ -1591,7 +1591,7 @@ voices:
     default_role: ""
   - id: "simran_hi_social_energetic"
     name: "Simran - Social Energetic"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social_energetic"
     language_label: "Hindi + 10 languages"
@@ -1601,7 +1601,7 @@ voices:
     default_role: ""
   - id: "simran_hi_social_excited"
     name: "Simran - Social Excited"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social_excited"
     language_label: "Hindi + 10 languages"
@@ -1611,7 +1611,7 @@ voices:
     default_role: ""
   - id: "ritu_hi_social_lively"
     name: "Ritu - Social Lively"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "social_lively"
     language_label: "Hindi + 10 languages"
@@ -1621,7 +1621,7 @@ voices:
     default_role: ""
   - id: "sanchita_hi_romantic"
     name: "Sanchita - Romantic"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "romantic"
     language_label: "Hindi + 10 languages"
@@ -1631,7 +1631,7 @@ voices:
     default_role: ""
   - id: "neha_en_latenight"
     name: "Neha - Latenight"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "latenight"
     language_label: "English + 10 languages"
@@ -1641,7 +1641,7 @@ voices:
     default_role: ""
   - id: "ritu_en_latenight"
     name: "Ritu - Latenight"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "latenight"
     language_label: "English + 10 languages"
@@ -1651,7 +1651,7 @@ voices:
     default_role: ""
   - id: "ratan_hi_latenight"
     name: "Ratan - Latenight"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "latenight"
     language_label: "Hindi + 10 languages"
@@ -1661,7 +1661,7 @@ voices:
     default_role: ""
   - id: "simran_hi_latenight"
     name: "Simran - Latenight"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "latenight"
     language_label: "Hindi + 10 languages"
@@ -1671,7 +1671,7 @@ voices:
     default_role: ""
   - id: "ratan_hi_latenight_warm"
     name: "Ratan - Latenight Warm"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "latenight_warm"
     language_label: "Hindi + 10 languages"
@@ -1681,7 +1681,7 @@ voices:
     default_role: ""
   - id: "nachiket_en_ads"
     name: "Nachiket - Ads"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "ads"
     language_label: "English + 10 languages"
@@ -1691,7 +1691,7 @@ voices:
     default_role: ""
   - id: "shubh_en_ads"
     name: "Shubh - Ads"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "ads"
     language_label: "English + 10 languages"
@@ -1701,7 +1701,7 @@ voices:
     default_role: ""
   - id: "simran_en_ads"
     name: "Simran - Ads"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "ads"
     language_label: "English + 10 languages"
@@ -1711,7 +1711,7 @@ voices:
     default_role: ""
   - id: "varun_en_ads"
     name: "Varun - Ads"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "ads"
     language_label: "English + 10 languages"
@@ -1721,7 +1721,7 @@ voices:
     default_role: ""
   - id: "aryaman_hi_ads"
     name: "Aryaman - Ads"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi + 10 languages"
@@ -1731,7 +1731,7 @@ voices:
     default_role: ""
   - id: "ishita_hi_ads"
     name: "Ishita - Ads"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi + 10 languages"
@@ -1741,7 +1741,7 @@ voices:
     default_role: ""
   - id: "mukul_hi_ads"
     name: "Mukul - Ads"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi + 10 languages"
@@ -1751,7 +1751,7 @@ voices:
     default_role: ""
   - id: "sunny_hi_ads"
     name: "Sunny - Ads"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi + 10 languages"
@@ -1761,7 +1761,7 @@ voices:
     default_role: ""
   - id: "shubh_enhi_ads"
     name: "Shubh - Ads"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ads"
     language_label: "Hindi & English + 10 languages"
@@ -1771,7 +1771,7 @@ voices:
     default_role: ""
   - id: "aravind_ta_ads"
     name: "Aravind - Ads"
-    gender: ""
+    gender: "male"
     language: "ta-IN"
     style: "ads"
     language_label: "Tamil + 10 languages"
@@ -1781,7 +1781,7 @@ voices:
     default_role: ""
   - id: "ishita_hi_ads_informal"
     name: "Ishita - Ads Informal"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads_informal"
     language_label: "Hindi + 10 languages"
@@ -1791,7 +1791,7 @@ voices:
     default_role: ""
   - id: "ritu_hi_ads_informal"
     name: "Ritu - Ads Informal"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads_informal"
     language_label: "Hindi + 10 languages"
@@ -1801,7 +1801,7 @@ voices:
     default_role: ""
   - id: "sanchita_hi_ads_informal"
     name: "Sanchita - Ads Informal"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "ads_informal"
     language_label: "Hindi + 10 languages"
@@ -1811,7 +1811,7 @@ voices:
     default_role: ""
   - id: "girish_en_devotional"
     name: "Girish - Devotional"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "devotional"
     language_label: "English + 10 languages"
@@ -1821,7 +1821,7 @@ voices:
     default_role: ""
   - id: "girish_hi_devotional"
     name: "Girish - Devotional"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1831,7 +1831,7 @@ voices:
     default_role: ""
   - id: "ishita_hi_devotional"
     name: "Ishita - Devotional"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1841,7 +1841,7 @@ voices:
     default_role: ""
   - id: "mani_hi_devotional"
     name: "Mani - Devotional"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1851,7 +1851,7 @@ voices:
     default_role: ""
   - id: "nachiket_hi_devotional"
     name: "Nachiket - Devotional"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1861,7 +1861,7 @@ voices:
     default_role: ""
   - id: "ratan_hi_devotional"
     name: "Ratan - Devotional"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1871,7 +1871,7 @@ voices:
     default_role: ""
   - id: "shubh_hi_devotional"
     name: "Shubh - Devotional"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "devotional"
     language_label: "Hindi + 10 languages"
@@ -1881,7 +1881,7 @@ voices:
     default_role: ""
   - id: "dev_en_recovery"
     name: "Dev - Recovery"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "recovery"
     language_label: "English + 10 languages"
@@ -1891,7 +1891,7 @@ voices:
     default_role: ""
   - id: "rohan_en_recovery"
     name: "Rohan - Recovery"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "recovery"
     language_label: "English + 10 languages"
@@ -1901,7 +1901,7 @@ voices:
     default_role: ""
   - id: "sanchita_en_recovery"
     name: "Sanchita - Recovery"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "recovery"
     language_label: "English + 10 languages"
@@ -1911,7 +1911,7 @@ voices:
     default_role: ""
   - id: "shubh_en_recovery"
     name: "Shubh - Recovery"
-    gender: ""
+    gender: "male"
     language: "en-IN"
     style: "recovery"
     language_label: "English + 10 languages"
@@ -1921,7 +1921,7 @@ voices:
     default_role: ""
   - id: "simran_en_recovery"
     name: "Simran - Recovery"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "recovery"
     language_label: "English + 10 languages"
@@ -1931,7 +1931,7 @@ voices:
     default_role: ""
   - id: "priya_hi_recovery"
     name: "Priya - Recovery"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "recovery"
     language_label: "Hindi + 10 languages"
@@ -1941,7 +1941,7 @@ voices:
     default_role: ""
   - id: "ratan_hi_recovery"
     name: "Ratan - Recovery"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "recovery"
     language_label: "Hindi + 10 languages"
@@ -1951,7 +1951,7 @@ voices:
     default_role: ""
   - id: "roopa_hi_recovery"
     name: "Roopa - Recovery"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "recovery"
     language_label: "Hindi + 10 languages"
@@ -1961,7 +1961,7 @@ voices:
     default_role: ""
   - id: "shubh_hi_recovery"
     name: "Shubh - Recovery"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "recovery"
     language_label: "Hindi + 10 languages"
@@ -1971,7 +1971,7 @@ voices:
     default_role: ""
   - id: "simran_hi_recovery"
     name: "Simran - Recovery"
-    gender: ""
+    gender: "female"
     language: "hi-IN"
     style: "recovery"
     language_label: "Hindi + 10 languages"
@@ -1981,7 +1981,7 @@ voices:
     default_role: ""
   - id: "simran_en_sales"
     name: "Simran - Sales"
-    gender: ""
+    gender: "female"
     language: "en-IN"
     style: "sales"
     language_label: "English + 10 languages"
@@ -1991,11 +1991,231 @@ voices:
     default_role: ""
   - id: "shubh_hi_ecomm"
     name: "Shubh - Ecomm"
-    gender: ""
+    gender: "male"
     language: "hi-IN"
     style: "ecomm"
     language_label: "Hindi + 10 languages"
     modes: ["roleplay"]
     rank_practice:
     rank_roleplay: 118
+    default_role: ""
+  - id: "aditya_hi_sales"
+    name: "Aditya - Sales"
+    gender: "male"
+    language: "hi-IN"
+    style: "sales"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 121
+    default_role: ""
+  - id: "ashwin_en_sports_energetic"
+    name: "Ashwin - Sports Energetic"
+    gender: "male"
+    language: "en-IN"
+    style: "sports_energetic"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 122
+    default_role: ""
+  - id: "chhavi_hi_kids"
+    name: "Chhavi - Kids"
+    gender: "female"
+    language: "hi-IN"
+    style: "kids"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 123
+    default_role: ""
+  - id: "ishita_enhi_customer_expressive"
+    name: "Ishita - Customer Expressive"
+    gender: "female"
+    language: "hi-IN"
+    style: "customer_expressive"
+    language_label: "Hindi & English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 124
+    default_role: ""
+  - id: "kunal_hi_kids"
+    name: "Kunal - Kids"
+    gender: "male"
+    language: "hi-IN"
+    style: "kids"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 125
+    default_role: ""
+  - id: "nupur_en_kids"
+    name: "Nupur - Kids"
+    gender: "female"
+    language: "en-IN"
+    style: "kids"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 126
+    default_role: ""
+  - id: "ratan_hi_customer_expressive"
+    name: "Ratan - Customer Expressive"
+    gender: "male"
+    language: "hi-IN"
+    style: "customer_expressive"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 127
+    default_role: ""
+  - id: "ritu_en_reels"
+    name: "Ritu - Reels"
+    gender: "female"
+    language: "en-IN"
+    style: "reels"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 128
+    default_role: ""
+  - id: "ritu_hi_kids"
+    name: "Ritu - Kids"
+    gender: "female"
+    language: "hi-IN"
+    style: "kids"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 129
+    default_role: ""
+  - id: "ritu_hi_reels"
+    name: "Ritu - Reels"
+    gender: "female"
+    language: "hi-IN"
+    style: "reels"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 130
+    default_role: ""
+  - id: "ritu_hi_sales"
+    name: "Ritu - Sales"
+    gender: "female"
+    language: "hi-IN"
+    style: "sales"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 131
+    default_role: ""
+  - id: "roopa_hi_market"
+    name: "Roopa - Market"
+    gender: "female"
+    language: "hi-IN"
+    style: "market"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 132
+    default_role: ""
+  - id: "sanchita_en_market"
+    name: "Sanchita - Market"
+    gender: "female"
+    language: "en-IN"
+    style: "market"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 133
+    default_role: ""
+  - id: "sanchita_hi_market"
+    name: "Sanchita - Market"
+    gender: "female"
+    language: "hi-IN"
+    style: "market"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 134
+    default_role: ""
+  - id: "simran_en_automobile"
+    name: "Simran - Automobile"
+    gender: "female"
+    language: "en-IN"
+    style: "automobile"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 135
+    default_role: ""
+  - id: "simran_en_therapist"
+    name: "Simran - Therapist"
+    gender: "female"
+    language: "en-IN"
+    style: "therapist"
+    language_label: "English + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 136
+    default_role: ""
+  - id: "simran_hi_automobile"
+    name: "Simran - Automobile"
+    gender: "female"
+    language: "hi-IN"
+    style: "automobile"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 137
+    default_role: ""
+  - id: "simran_hi_sales"
+    name: "Simran - Sales"
+    gender: "female"
+    language: "hi-IN"
+    style: "sales"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 138
+    default_role: ""
+  - id: "suchitra_hi_ecomm"
+    name: "Suchitra - Ecomm"
+    gender: "female"
+    language: "hi-IN"
+    style: "ecomm"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 139
+    default_role: ""
+  - id: "sunny_hi_reels"
+    name: "Sunny - Reels"
+    gender: "male"
+    language: "hi-IN"
+    style: "reels"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 140
+    default_role: ""
+  - id: "tarun_hi_sales"
+    name: "Tarun - Sales"
+    gender: "male"
+    language: "hi-IN"
+    style: "sales"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 141
+    default_role: ""
+  - id: "vandana_hi_ecomm"
+    name: "Vandana - Ecomm"
+    gender: "female"
+    language: "hi-IN"
+    style: "ecomm"
+    language_label: "Hindi + 10 languages"
+    modes: ["roleplay"]
+    rank_practice:
+    rank_roleplay: 142
     default_role: ""

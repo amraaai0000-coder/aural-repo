@@ -192,6 +192,18 @@ ROLEPLAY_STYLE = (
 )
 
 
+QUIZ_STYLE = (
+    "Quiz and interview reply format. Write every quiz or interview question after the marker "
+    "QUESTION: with no number (the app numbers it) and no answer choices in its text, then the "
+    "OPTIONS line. When the learner has just answered a question, start with the marker FEEDBACK: "
+    "and one or two short sentences in {session} saying whether the answer is right, naming the "
+    "correct option if it is wrong; then QUESTION: with the next question. FEEDBACK always comes "
+    "before QUESTION and never contains the next question. After the last question of an "
+    "interview, send only FEEDBACK. Do not use these markers for the subject list, the company "
+    "question or explanations. The markers stay in English."
+)
+
+
 async def generate_roleplay_turn(
     system_prompt: str,
     user_utterance: str,
@@ -199,6 +211,7 @@ async def generate_roleplay_turn(
     native_lang: str,
     session_lang: str,
     history: list[dict] | None = None,
+    quiz: bool = False,
 ) -> str:
     """One roleplay turn: an in-character reply in session_lang, with emotion
     and sound tags allowed."""
@@ -207,6 +220,8 @@ async def generate_roleplay_turn(
         native=LANG_NAMES.get(native_lang, native_lang),
         session=LANG_NAMES.get(session_lang, session_lang),
     )
+    if quiz:
+        style += "\n" + QUIZ_STYLE.format(session=LANG_NAMES.get(session_lang, session_lang))
     messages = [
         {"role": "system", "content": f"{system_prompt}\n{style}"},
         *(history or []),

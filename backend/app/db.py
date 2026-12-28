@@ -36,6 +36,7 @@ def init_db() -> None:
         "chat_sessions": (
             ("session_lang", "ALTER TABLE chat_sessions ADD COLUMN session_lang VARCHAR(8) NULL"),
             ("scene", "ALTER TABLE chat_sessions ADD COLUMN scene VARCHAR(200) NULL"),
+            ("ended_at", "ALTER TABLE chat_sessions ADD COLUMN ended_at TIMESTAMP WITH TIME ZONE NULL"),
         ),
         "chat_messages": (
             ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),
