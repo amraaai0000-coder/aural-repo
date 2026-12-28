@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     practice_retry_min: float = 6.0
     # Back-translation similarity (0..1) below this asks the coach once more.
     practice_match_threshold: float = 0.35
-    practice_max_tokens: int = 1200
+    practice_max_tokens: int = 1600
 
     tavily_api_key: str = ""
     tavily_timeout: float = 8.0

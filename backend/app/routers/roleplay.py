@@ -1,5 +1,5 @@
+import asyncio
 import json
-import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -19,7 +19,7 @@ from app.routers.voices import load_voices
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
 from app.services import glm, learning, quiz as quiz_service, research as research_service
-from app.services.clean import strip_tool_calls
+from app.services.clean import strip_tags
 from app.services.options import (
     plain_question,
     question_number,
@@ -30,7 +30,7 @@ from app.services.options import (
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import tts as tts_service
-from app.services import translate as translate_service
+from app.services.spoken import language_of
 
 router = APIRouter(prefix="/api/roleplay", tags=["roleplay"])
 
@@ -39,6 +39,8 @@ COMPANY_TYPES = [
     "Software / IT Services", "Software Product (SaaS)", "AI / ML", "Semiconductor", "Deep Tech",
     "Electronics / Hardware", "Telecom", "Cybersecurity", "Cloud / Data", "Fintech", "E-commerce",
 ]
+# The tag check must not hold back a reply that is ready.
+TAG_CHECK_TIMEOUT = 2.0
 ROLES_PATH = Path(__file__).resolve().parent.parent / "data" / "roles.yaml"
 
 
@@ -171,22 +173,6 @@ def _tool(name: str, description: str, argument: str) -> dict:
     }}
 
 
-async def _verdict(check: str) -> str | None:
-    """Fallback when the model judged an answer but left out RESULT."""
-    try:
-        result = await prism_service._decide(f'A quiz teacher said: "{check}"', {
-            "v": prism_service._choice("What did the teacher say about the learner's answer?", {
-                "right": "The answer was right",
-                "wrong": "The answer was wrong",
-                "none": "No answer was judged",
-            })})
-    except Exception as exc:
-        print(f"verdict check failed: {exc!r}")
-        return None
-    choice = result["v"][0]
-    return choice if choice in ("right", "wrong") else None
-
-
 def _question_pending(db: Session, session_id: str) -> bool:
     stored = db.scalars(
         select(ChatMessage.target_text)
@@ -241,12 +227,15 @@ def _new_session(role: dict, user_id: str, voice_id: str, native: str, target: s
     )
 
 
-_TAGS = re.compile(r"<[^<>\n]*>|\[[^\[\]\n]*\]", re.IGNORECASE)
-
-
-def strip_tags(text: str) -> str:
-    """Remove <happy> and [LAUGH] style tags from text shown on screen."""
-    return re.sub(r"[ \t]{2,}", " ", _TAGS.sub("", strip_tool_calls(text))).strip()
+async def _tags_left(text: str) -> bool:
+    """One Prism check of the whole filtered reply. No answer counts as no."""
+    if not text:
+        return False
+    try:
+        return await asyncio.wait_for(prism_service.has_tags(text), TAG_CHECK_TIMEOUT)
+    except Exception as exc:
+        print(f"tag check failed: {exc!r}")
+        return False
 
 
 def _reply(
@@ -255,7 +244,10 @@ def _reply(
     voice_id: str,
     lang: str,
     check: ChatMessage | None = None,
+    again: bool = False,
 ) -> dict:
+    """The reply for the app. Only the text for the screen is filtered; the voice
+    gets the tags."""
     text, options = split_options(message.target_text)
     feedback = check.target_text if check else ""
     # Spoken in this order: the check of the last answer, then the question.
@@ -266,10 +258,10 @@ def _reply(
         "role_id": session.role_id,
         "voice_id": voice_id,
         "session_lang": session.session_lang or None,
-        "feedback": strip_tags(feedback),
+        "feedback": strip_tags(feedback, again),
         "feedback_message_id": check.id if check else None,
         "question_no": question_number(text) if options else None,
-        "reply_text": strip_tags(text),
+        "reply_text": strip_tags(text, again),
         "options": options,
         "audio_cues": [{
             "chunk": chunk,
@@ -334,109 +326,99 @@ async def roleplay_turn(
     target_name = chat_service.LANG_NAMES.get(target, target)
 
     session_lang = session.session_lang if session else None
+    # The learner is answering the opening question; the model reads their choice.
+    choosing = session_lang == ""
     utterance = body.user_text
-    reply_text = ""
-    if session_lang == "":  # the learner is answering the opening question
-        try:
-            choice = await prism_service.chosen_language(body.user_text, native_name, target_name)
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"language check failed: {exc}")
-        if choice is None:
-            reply_text = phrases.opening_question(native, target)
-        else:
-            session_lang = native if choice == "native" else target
-            history = []
-            utterance = "(The learner is ready. Greet them and begin the scene as your instructions say.)"
-    elif session_lang:
-        try:
-            switch = await prism_service.requested_switch(body.user_text, native_name, target_name)
-        except Exception as exc:
-            print(f"language switch check failed: {exc}")
-            switch = None
-        if switch:
-            session_lang = native if switch == "native" else target
+    if choosing:
+        history = []
+        utterance = (
+            f"(You asked which language to talk in, {native_name} or {target_name}. The learner "
+            f"answered: {body.user_text!r}. Talk in the language they chose; if they named neither, "
+            "in the one they answered in. "
+        )
 
-    reply_lang = native if reply_text else (session_lang or target)
     recruiter = body.role_id == "tech_recruiter"
     stored = session.research if session else None
     research = stored
-    if recruiter and session and not reply_text:
+    asks_company = False
+    if recruiter and session:
         data = research_service.load(stored)
-        if stored is None and session.session_lang == "":  # language just chosen
+        if stored is None and choosing:
             research = ""
-            question = (
-                "आप किस तरह की कंपनी के लिए तैयारी करना चाहते हैं?" if reply_lang == "hi-IN"
-                else "Which type of company are you preparing for?"
-            )
-            if reply_lang not in ("hi-IN", "en-IN"):
-                try:
-                    question = await translate_service.translate_text(question, "en-IN", reply_lang)
-                except Exception as exc:
-                    print(f"translation failed: {exc!r}")
-            reply_text = with_options(question, COMPANY_TYPES)
+            asks_company = True
         elif stored == "" or (data and not data.get("results")):
             company = data.get("type") or body.user_text.strip()
             research = research_service.dump(company, await research_service.search(company))
             if stored == "":
                 history = []
                 utterance = f"(The learner chose the company type: {company}. Ask the first question.)"
-    fixed = bool(reply_text)
-    quiz = body.role_id in QUIZ_ROLES and not fixed
+    if asks_company:
+        utterance += (
+            "Say only one question, with no options: in Hindi exactly "
+            "आप किस तरह की कंपनी के लिए तैयारी करना चाहते हैं? In English exactly "
+            "Which type of company are you preparing for?)"
+        )
+    elif choosing:
+        utterance += "Greet them and begin the scene as your instructions say.)"
+    quiz = body.role_id in QUIZ_ROLES and not asks_company
 
     round_no = (session.quiz_round if session else None) or 1
     answered = (session.quiz_answered if session else None) or 0
     right = (session.quiz_right if session else None) or 0
     first_right = (session.quiz_first_right if session else None) or 0
     pending = quiz and session is not None and _question_pending(db, session.id)
+    if pending and answered < quiz_service.ROUND_SIZE[round_no]:
+        utterance += quiz_service.JUDGE
 
-    if not fixed:
-        extra, tools, handlers = "", [], {}
-        if quiz:
-            extra = quiz_service.note(round_no, answered, right, first_right)
-        if body.role_id == "teacher_tutor":
-            tools.append(_tool("ask_glm", "Solve a very hard maths or science question.", "question"))
-            handlers["ask_glm"] = glm.ask_glm
-        if recruiter and research:
-            extra += "\n" + research_service.prompt_block(research_service.load(research))
+    extra, tools, handlers = "", [], {}
+    if quiz:
+        extra = quiz_service.note(round_no, answered, right, first_right)
+    if body.role_id == "teacher_tutor":
+        tools.append(_tool("ask_glm", "Solve a very hard maths or science question.", "question"))
+        handlers["ask_glm"] = glm.ask_glm
+    if recruiter and research:
+        extra += "\n" + research_service.prompt_block(research_service.load(research))
 
-            async def change_company(company_type: str) -> str:
-                nonlocal research, round_no, answered, right, pending
-                current = research_service.load(research)
-                if company_type.strip().casefold() != str(current.get("type", "")).casefold():
-                    research = research_service.dump(company_type, await research_service.search(company_type))
-                    round_no, answered, right, pending = 1, 0, 0, False
-                return research_service.prompt_block(research_service.load(research))
+        async def change_company(company_type: str) -> str:
+            nonlocal research, round_no, answered, right, pending
+            current = research_service.load(research)
+            if company_type.strip().casefold() != str(current.get("type", "")).casefold():
+                research = research_service.dump(company_type, await research_service.search(company_type))
+                round_no, answered, right, pending = 1, 0, 0, False
+            return research_service.prompt_block(research_service.load(research))
 
-            tools.append(_tool(
-                "research_company_type",
-                "Only when the learner asks to switch to a different company type.", "company_type"))
-            handlers["research_company_type"] = change_company
-        try:
-            reply_text = await chat_service.generate_roleplay_turn(
-                system_prompt=role["system_prompt"],
-                user_utterance=utterance,
-                target_lang=target,
-                native_lang=native,
-                session_lang=reply_lang,
-                history=history,
-                quiz=quiz,
-                level=learning.level_for(db, user_id, target),
-                extra=extra,
-                tools=tools or None,
-                handlers=handlers,
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
+        tools.append(_tool(
+            "research_company_type",
+            "Only when the learner asks to switch to a different company type.", "company_type"))
+        handlers["research_company_type"] = change_company
+    try:
+        reply_text = await chat_service.generate_roleplay_turn(
+            system_prompt=role["system_prompt"],
+            user_utterance=utterance,
+            target_lang=target,
+            native_lang=native,
+            session_lang=None if choosing else session_lang or target,
+            history=history,
+            quiz=quiz,
+            level=learning.level_for(db, user_id, target),
+            extra=extra,
+            tools=tools or None,
+            handlers=handlers,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"roleplay generation failed: {exc}")
 
     result = None
     if quiz:
         reply_text, result = quiz_service.take_result(reply_text)
-        if result is None and pending and answered < quiz_service.ROUND_SIZE[round_no]:
-            check_text = split_quiz(split_options(reply_text)[0])[0]
-            if check_text:
-                result = await _verdict(check_text)
+    spoken = split_options(reply_text)[0]
+    on_screen = strip_tags(" ".join(split_quiz(spoken)).strip() or spoken)
+    again = await _tags_left(on_screen)
+    reply_lang = language_of(on_screen, None if choosing else session_lang or target, native, target)
+    if asks_company:
+        reply_text = with_options(spoken or "Which type of company are you preparing for?", COMPANY_TYPES)
 
     if session is not None:
         db.refresh(session)
@@ -444,14 +426,14 @@ async def roleplay_turn(
             raise HTTPException(status_code=409, detail="roleplay has ended")
 
     if session is None:
-        session = _new_session(role, user_id, voice_id, native, target, target)
+        session = _new_session(role, user_id, voice_id, native, target, reply_lang)
         db.add(session)
         db.flush()
     else:
         # Keep the session header in sync with the turn actually played.
         session.role_id = body.role_id
         session.voice_id = voice_id
-        session.session_lang = session_lang
+        session.session_lang = reply_lang
         session.ended_at = None  # continued later from history
     session.research = research
 
@@ -486,6 +468,7 @@ async def roleplay_turn(
 
     db.add(ChatMessage(session_id=session.id, sender="user", narration_text=body.user_text))
     db.flush()
+    flags = json.dumps({"tags_left": True}) if again else None  # for the history screen
     check_message = None
     if feedback:  # its own row, so it has its own audio and replay
         check_message = ChatMessage(
@@ -494,17 +477,19 @@ async def roleplay_turn(
             target_text=feedback,
             audio_lang=reply_lang,
             verdict="feedback",
+            practice_extra=flags,
         )
         db.add(check_message)
         db.flush()
     message = ChatMessage(
-        session_id=session.id, sender="assistant", target_text=reply_text, audio_lang=reply_lang
+        session_id=session.id, sender="assistant", target_text=reply_text, audio_lang=reply_lang,
+        practice_extra=flags,
     )
     db.add(message)
     _bump_roleplay(db, user_id, target)
     session.updated_at = datetime.now(timezone.utc)
     db.commit()
-    return _reply(session, message, voice_id, reply_lang, check_message)
+    return _reply(session, message, voice_id, reply_lang, check_message, again)
 
 
 @router.post("/end")

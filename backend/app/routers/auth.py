@@ -11,14 +11,22 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from sqlalchemy.orm import object_session
 from app.services import learning
 from app.config import settings
 from app.db import get_db
-from app.models import EmailOtpCode, User
+from app.models import (
+    ChatMessage,
+    ChatSession,
+    EmailOtpCode,
+    ProgressStat,
+    TurnRecord,
+    User,
+    UserLanguageLevel,
+)
 from app.services.auth_utils import (
     MAX_PASSWORD_BYTES,
     create_access_token,
@@ -90,7 +98,12 @@ def _normalize_email(raw: str) -> str:
     return email
 
 
-def _serialize_user(user: User) -> dict:
+def _serialize_user(user: User, ask_level: bool = False) -> dict:
+    """An account without a saved level counts as beginner, so the app does not ask.
+    ask_level leaves it out: a new account has just chosen its first languages."""
+    levels = learning.levels_for(object_session(user), user.id)
+    if user.target_lang and not ask_level:
+        levels.setdefault(user.target_lang, "beginner")
     return {
         "id": user.id,
         "email": user.email,
@@ -102,7 +115,7 @@ def _serialize_user(user: User) -> dict:
         "theme_mode": user.theme_mode or "dark",
         "font_style": user.font_style or "noto_serif",
         "created_at": user.created_at,
-        "levels": learning.levels_for(object_session(user), user.id),
+        "levels": levels,
     }
 
 
@@ -356,6 +369,7 @@ def update_preferences(
             detail="native_lang and target_lang must be different",
         )
 
+    first_choice = current_user.target_lang is None and payload.target_lang is not None
     if payload.native_lang is not None:
         current_user.native_lang = payload.native_lang
     if payload.target_lang is not None:
@@ -368,7 +382,7 @@ def update_preferences(
     db.add(current_user)
     db.commit()
     db.refresh(current_user)
-    return _serialize_user(current_user)
+    return _serialize_user(current_user, ask_level=first_choice)
 
 
 @router.post("/update-password")
@@ -491,6 +505,38 @@ async def upload_avatar(
                 pass
 
     return {"avatar_url": avatar_url}
+
+
+@router.delete("/account")
+def delete_account(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete the authenticated user and everything stored for them."""
+    user_id, email = str(current_user.id), current_user.email
+    sessions = select(ChatSession.id).where(ChatSession.client_id == user_id)
+    for statement in (
+        delete(ChatMessage).where(ChatMessage.session_id.in_(sessions)),
+        delete(ChatSession).where(ChatSession.client_id == user_id),
+        delete(ProgressStat).where(ProgressStat.client_id == user_id),
+        delete(UserLanguageLevel).where(UserLanguageLevel.user_id == user_id),
+        delete(TurnRecord).where(TurnRecord.key.startswith(f"{user_id}:", autoescape=True)),
+        delete(EmailOtpCode).where(EmailOtpCode.email == email),
+        delete(User).where(User.id == current_user.id),
+    ):
+        db.execute(statement, execution_options={"synchronize_session": False})
+    db.commit()
+
+    # The account is gone by now; a file that cannot be removed must not undo that.
+    for path in AVATAR_UPLOAD_DIR.glob(f"{user_id}_*"):
+        path.unlink(missing_ok=True)
+    if storage.enabled():
+        for prefix in (f"avatars/{user_id}_", storage.reply_prefix(user_id)):
+            try:
+                storage.delete_prefix(prefix)
+            except Exception as exc:
+                logger.error("Could not delete files under %s: %s", prefix, exc)
+    return {"deleted": True}
 
 
 @router.get("/avatar/{filename}")

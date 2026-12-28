@@ -50,6 +50,9 @@ def init_db() -> None:
             ("audio_id", "ALTER TABLE chat_messages ADD COLUMN audio_id VARCHAR(36) NULL"),
             ("audio_lang", "ALTER TABLE chat_messages ADD COLUMN audio_lang VARCHAR(8) NULL"),
         ),
+        "user_language_levels": (
+            ("points", "ALTER TABLE user_language_levels ADD COLUMN points FLOAT NULL"),
+        ),
     }
     inspector = inspect(engine)
     missing_ddls = []

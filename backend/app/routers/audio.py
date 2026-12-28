@@ -15,9 +15,11 @@ from app.services import storage
 from app.services import tts as tts_service
 from app.services.auth_utils import get_current_user
 from app.services.options import split_options
-from app.services.spoken import without_brackets
+from app.services.spoken import practice_parts
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
+
+TTS_AT_ONCE = 4
 
 
 class MessageAudioRequest(BaseModel):
@@ -49,14 +51,14 @@ async def message_audio(
         parts, use_tags = [(text, lang)], True
     else:
         # Target sentence first, then the explanation; a question only gets the answer.
-        parts = [
-            (message.target_text, session.target_lang),
-            (without_brackets(message.narration_text), session.native_lang),
-        ]
-        if message.verdict == "question":
-            parts = parts[1:]
         extra = json.loads(message.practice_extra or "{}")
-        parts += [(sentence, session.target_lang) for sentence in extra.get("examples", [])]
+        parts = practice_parts(
+            "" if message.verdict == "question" else message.target_text,
+            message.narration_text,
+            extra.get("examples", []),
+            session.native_lang,
+            session.target_lang,
+        )
         use_tags = False
     parts = [(text, lang) for text, lang in parts if text]
     voice = body.voice_id or session.voice_id or settings.tts_speaker
@@ -70,12 +72,25 @@ async def message_audio(
 
     async def audio_stream():
         merged = bytearray()
-        for text, lang in parts:
-            async for chunk in tts_service.stream_tts_chunks(
-                text=text, language_code=lang, use_tags=use_tags, speaker=voice
-            ):
+        gate = asyncio.Semaphore(TTS_AT_ONCE)
+
+        async def speak(text: str, lang: str) -> bytes:
+            async with gate:
+                return b"".join([chunk async for chunk in tts_service.stream_tts_chunks(
+                    text=text, language_code=lang, use_tags=use_tags, speaker=voice
+                )])
+
+        # The app plays the reply once all of it has arrived, so the parts are
+        # made side by side and sent in order.
+        jobs = [asyncio.create_task(speak(text, lang)) for text, lang in parts]
+        try:
+            for job in jobs:
+                chunk = await job
                 merged.extend(chunk)
                 yield chunk
+        finally:
+            for job in jobs:
+                job.cancel()
         if merged and shared_key:
             try:
                 await asyncio.to_thread(storage.put, shared_key, bytes(merged))

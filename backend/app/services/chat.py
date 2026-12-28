@@ -8,6 +8,7 @@ from app.config import settings
 from app.services import http
 from app.services.clean import strip_tool_calls
 from app.services.learning import LEVEL_GUIDE
+from app.services.spoken import is_pronunciation, without_brackets
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -97,6 +98,7 @@ def _parse_practice_json(raw: str) -> dict:
         out["difficulty"] = min(5, max(1, int(data.get("difficulty"))))
     except (TypeError, ValueError):
         out["difficulty"] = None
+    out["corrected"] = without_brackets(out["corrected"])
     out["pronunciation"] = str(data.get("pronunciation") or "")
     out["example"] = {k: str(example.get(k) or "").strip() for k in ("present", "past", "future")}
     return out
@@ -119,8 +121,8 @@ Six rules:
 1. A question gets a direct answer. "Which verb is it?" means: give the verb, its root form and its tense. No praise and no new sentence.
 2. Correct the learner's OWN sentence, in the shape "you said -> correct sentence -> why". Never replace it with a sentence of your own.
 3. When they are right, do not just say "well done": name the grammar that was right.
-4. Every new sentence gets a breakdown in easy words: subject, verb, tense and word order.
-5. Give one similar example in present, past and future, and say briefly what changed in each.
+4. Every new sentence gets a breakdown in easy words: what each word or ending does here and which tense it marks. Naming only the word order is not enough.
+5. Give one similar example in present, past and future, and say which ending or word marks the tense in each.
 6. The learner is in control. Stay on the current sentence until they try it or say "next". Never move on by yourself.
 
 Correction rules:
@@ -131,11 +133,13 @@ Correction rules:
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
 {{"corrected": string, "pronunciation": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
-- corrected: the correct sentence in {target}, in its own script. It is spoken first.
-- pronunciation: corrected written so a {native} reader can say it — in {native} script only, never {target} script, never Latin letters unless {native} is English.
+- Round brackets hold only pronunciation: how the {target} words just before them SOUND, spelled in {native} script. Never a meaning or translation, never {target} script, never Latin letters unless {native} is English. Use brackets for nothing else.
+- corrected: the correct sentence in {target}, in its own script, with no brackets and no meaning. It is spoken first.
+- pronunciation: the sound of the whole of corrected, spelled in {native} script, without brackets. It is not a translation.
 - meaning_native: only the plain meaning of corrected, in {native}.
-- explanation: in {native}, easy everyday words, at most 60 words: the grammar and the meaning. Inside it, every {target} word is written as: {target} word (<how to say it, in {native} script>) <meaning in {native}>. Round brackets hold pronunciation only — never a meaning, never a {target} word.
-- example: three {target} sentences, each as: {target} sentence (<how to say it, in {native} script>) <meaning in {native}>. Empty strings when the task asks for none.
+- explanation: in {native}, easy everyday words, at most 60 words besides the brackets: how the grammar is used, word by word and ending by ending. Shape for every {target} word or ending: WORD (SOUND) means MEANING, or WORD (SOUND) is for JOB. WORD is in {target} script, SOUND is that word's sound in {native} script, everything else is in {native}. Never use the = sign.
+- example: present, past and future, each one line. Shape: in this tense we say: SENTENCE (SOUND) — it means MEANING. ENDING (SOUND) is for this tense. SENTENCE and ENDING are in {target} script, SOUND is in {native} script, everything else is in {native}. Empty strings when the task asks for none.
+- No headings or labels such as "Present:" or "Explanation:" in any text.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
 - difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
@@ -157,9 +161,9 @@ def _usable(task: str, data: dict) -> bool:
     if not data.get("explanation"):
         return False
     if task in NEW_PHRASE_TASKS:
-        return bool(data.get("next_phrase_en") and data.get("pronunciation"))
+        return bool(data.get("next_phrase_en"))
     if task in CORRECTION_TASKS:
-        return bool(data.get("corrected") and data.get("meaning_native") and data.get("pronunciation"))
+        return bool(data.get("corrected") and data.get("meaning_native"))
     return True
 
 
@@ -179,8 +183,8 @@ async def generate_practice_turn(
     deadline: float | None = None,
 ) -> dict | None:
     """One coach reply. The caller decides whether the sentence repeats or changes.
-    Retries once on a failed or malformed reply, within the deadline, then
-    returns None."""
+    Retries once on a failed or malformed reply, or one whose pronunciation is not
+    one, within the deadline. None when there is no usable reply."""
     native = LANG_NAMES.get(native_lang, native_lang)
     target = LANG_NAMES.get(target_lang, target_lang)
     system = PRACTICE_SYSTEM.format(native=native, target=target)
@@ -204,6 +208,7 @@ async def generate_practice_turn(
         *(history or []),
         {"role": "user", "content": prompt},
     ]
+    spare = None
     for _ in range(2):
         limit = settings.coach_timeout
         if deadline is not None:
@@ -218,14 +223,20 @@ async def generate_practice_turn(
             print(f"coach call failed: {exc!r}")
             continue
         data = _parse_practice_json(raw)
-        if _usable(task, data):
+        if not _usable(task, data):
+            continue
+        if task not in NEW_PHRASE_TASKS | CORRECTION_TASKS or is_pronunciation(
+            data["pronunciation"], data["meaning_native"], native_lang
+        ):
             return data
-    return None
+        spare = spare or data
+    return spare
 
 
 ROLEPLAY_STYLE = (
     "Stay in character. The learner speaks {native} and is practicing {target}. "
-    "Reply ONLY in {session}. Correct mistakes only in {target}: if the learner's last "
+    "Reply ONLY in {session}; if the learner asks to change the language, reply in the one they "
+    "ask for, {native} or {target}. Correct mistakes only in {target}: if the learner's last "
     "message was in {target} and has a mistake, start with one line giving the natural "
     "{target} version, then continue the scene. If the message was not in {target}, "
     "do not translate or repeat it; just continue. Keep it short and simple. "
@@ -239,7 +250,8 @@ QUIZ_STYLE = (
     "QUESTION: with no number (the app numbers it) and no answer choices in its text, then the "
     "OPTIONS line. When the learner has just answered a question, start with the marker FEEDBACK: "
     "and one or two short sentences in {session} saying whether the answer is right, naming the "
-    "correct option if it is wrong; then QUESTION: with the next question. FEEDBACK always comes "
+    "correct option if it is wrong, and always end it with exactly RESULT: right or RESULT: wrong, "
+    "in English; then QUESTION: with the next question. FEEDBACK always comes "
     "before QUESTION and never contains the next question. After the last question of an "
     "interview, send only FEEDBACK. Do not use these markers for the subject list, the company "
     "question or explanations. The markers stay in English."
@@ -251,7 +263,7 @@ async def generate_roleplay_turn(
     user_utterance: str,
     target_lang: str,
     native_lang: str,
-    session_lang: str,
+    session_lang: str | None,
     history: list[dict] | None = None,
     quiz: bool = False,
     level: str = "beginner",
@@ -260,14 +272,15 @@ async def generate_roleplay_turn(
     handlers: dict | None = None,
 ) -> str:
     """One roleplay turn: an in-character reply in session_lang, with emotion
-    and sound tags allowed."""
+    and sound tags allowed. None: the learner is choosing the language now."""
+    session = LANG_NAMES.get(session_lang, session_lang) if session_lang else "the language the learner chose"
     style = ROLEPLAY_STYLE.format(
         target=LANG_NAMES.get(target_lang, target_lang),
         native=LANG_NAMES.get(native_lang, native_lang),
-        session=LANG_NAMES.get(session_lang, session_lang),
+        session=session,
     )
     if quiz:
-        style += "\n" + QUIZ_STYLE.format(session=LANG_NAMES.get(session_lang, session_lang))
+        style += "\n" + QUIZ_STYLE.format(session=session)
     style += (
         f"\nThe learner's level in {LANG_NAMES.get(target_lang, target_lang)} is {level}: match the "
         f"difficulty of your questions and replies ({LEVEL_GUIDE.get(level, '')})."

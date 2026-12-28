@@ -1,4 +1,4 @@
-"""sarvam-prism decisions: intent and grade, and roleplay language choice."""
+"""sarvam-prism decisions: intent and grade in practice, leftover tags in roleplay."""
 from app.config import settings
 from app.services import http
 
@@ -58,29 +58,13 @@ async def classify(expected: str, said: str) -> dict:
     return {"intent": intent, "intent_p": intent_p, "grade": grade, "grade_p": grade_p}
 
 
-async def chosen_language(said: str, native: str, target: str) -> str | None:
-    """The answer to "which language do you want to talk in": "native", "target" or None."""
-    result = await _decide(
-        f'The learner was asked whether to talk in {native} or {target}.\nLearner said: "{said}"',
-        {"language": _choice("Which language did the learner choose to talk in?", {
-            "native": f"The learner chose to talk in {native}",
-            "target": f"The learner chose to talk in {target}",
-            "none": "The learner did not choose either language",
-        })},
-    )
-    choice, probability = result["language"]
-    return choice if choice != "none" and probability >= settings.prism_threshold else None
-
-
-async def requested_switch(said: str, native: str, target: str) -> str | None:
-    """ "native" or "target" only when the learner clearly asks to change language."""
-    result = await _decide(
-        f'Learner said during a roleplay: "{said}"',
-        {"switch": _choice("Is the learner asking to change the language of the conversation?", {
-            "native": f"The learner clearly asks to continue the conversation in {native}",
-            "target": f"The learner clearly asks to continue the conversation in {target}",
-            "none": "Anything else, including only speaking a language or mentioning one",
-        })},
-    )
-    choice, probability = result["switch"]
-    return choice if choice != "none" and probability >= settings.prism_threshold else None
+async def has_tags(text: str) -> bool:
+    """Whether an emotion or sound tag is still in a filtered roleplay reply."""
+    result = await _decide(f'Text shown on screen: "{text}"', {
+        "tag": _choice("Is there any emotion or sound tag left in this text?", {
+            "yes": "The text still has an emotion or sound tag, or a piece of one, such as a "
+                   "stage direction for the voice",
+            "no": "The text has only words meant to be read",
+        })})
+    choice, probability = result["tag"]
+    return choice == "yes" and probability >= settings.prism_threshold

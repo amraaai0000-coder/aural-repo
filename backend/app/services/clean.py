@@ -1,5 +1,5 @@
-"""Remove tool-call blocks that the model sometimes leaks into its reply.
-Emotion and sound tags (<happy>, [LAUGH]) are left alone."""
+"""Clean model replies: leaked tool-call blocks, and the emotion and sound tags
+(<happy>, [LAUGH]) that the voice needs but the screen must not show."""
 import json
 import re
 
@@ -16,6 +16,16 @@ _LEFTOVER = re.compile(
     re.IGNORECASE,
 )
 _EMPTY_FENCE = re.compile(r"```[a-z_]*\s*```", re.IGNORECASE)
+
+
+# Any <...> or [...], whatever is inside and in any case. A number after "<" is a
+# comparison, and a pair further apart than this is not one tag.
+_TAG = re.compile(r"<(?!\s*\d)[^<>]{0,60}>|\[[^\[\]]{0,60}\]")
+# One half of a tag: "<happy" or "LAUGH]". Three letters or more, so "a<b" stays.
+_NAME = r"[^\W\d_][^\s\d<>\[\]().,!?;:=]{2,}"
+_HALF_TAG = re.compile(rf"[<\[]/?{_NAME}|/?\b[A-Za-z_]{{3,}}[>\]]")
+# Only once Prism has found a leftover: "*laughs*", "(sighs)" and lone marks.
+_LOOSE_TAG = re.compile(r"[*(]\s*[A-Za-z]+(?:\s+[A-Za-z]+)?\s*[*)]|<\s*/?\s*[A-Za-z]+|[<>\[\]]")
 
 
 def _drop_json_calls(text: str) -> str:
@@ -44,3 +54,16 @@ def strip_tool_calls(text: str) -> str:
     for pattern in (_BLOCK, _SQUARE, _OPEN, _LEFTOVER):
         text = pattern.sub("", text)
     return _EMPTY_FENCE.sub("", _drop_json_calls(text)).strip()
+
+
+def strip_tags(text: str, again: bool = False) -> str:
+    """Remove <happy> and [LAUGH] style tags from text shown on screen.
+    again: the second pass, after Prism found one that the first pass missed."""
+    text = strip_tool_calls(text)
+    found = 1
+    while found:  # a tag may sit inside another one
+        text, found = _TAG.subn("", text)
+    text = _HALF_TAG.sub("", text)
+    if again:
+        text = _LOOSE_TAG.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()

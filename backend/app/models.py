@@ -116,4 +116,5 @@ class UserLanguageLevel(Base):
     user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     lang: Mapped[str] = mapped_column(String(8), primary_key=True)
     level: Mapped[str] = mapped_column(String(16), nullable=False)
+    points: Mapped[float | None] = mapped_column(Float, nullable=True)  # NULL = start of level
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

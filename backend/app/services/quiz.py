@@ -51,11 +51,16 @@ def note(round_no: int, answered: int, right: int, first_right: int = 0) -> str:
     text = (
         f"Round {round_no} has {size} questions; {answered} answered so far. Ask one at a time until "
         f"all {size} are done. Never wrap up early or say you will practise more next time. "
-        "When you judge an answer, end the FEEDBACK with exactly RESULT: right or RESULT: wrong."
+        "The app counts the score only from your RESULT, so every FEEDBACK on an answer must end "
+        "with exactly RESULT: right or RESULT: wrong. Never leave it out."
     )
     if round_no == 2:
         text += f" For this round, {_harder(first_right, ROUND_SIZE[1])}."
     return text
+
+
+# Added to the learner's answer, because the stored history no longer shows RESULT.
+JUDGE = "\n(If this answers your last question, end FEEDBACK with RESULT: right or RESULT: wrong.)"
 
 
 def _harder(right: int, size: int) -> str:
