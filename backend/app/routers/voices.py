@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,9 +22,18 @@ def load_voices() -> list[dict]:
 
 
 @router.get("")
-def get_voices(current_user: User = Depends(get_current_user)):
-    """Return the full Bulbul v4-pro voice catalog."""
-    return {"voices": load_voices()}
+def get_voices(
+    mode: Literal["practice", "roleplay"] | None = None,
+    current_user: User = Depends(get_current_user),
+):
+    """Return the voice catalog, or one mode's voices in rank order."""
+    voices = load_voices()
+    if mode:
+        voices = sorted(
+            (v for v in voices if mode in v.get("modes", [])),
+            key=lambda v: v[f"rank_{mode}"],
+        )
+    return {"voices": voices}
 
 
 @router.get("/{voice_id}/preview")

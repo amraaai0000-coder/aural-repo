@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -147,6 +148,14 @@ def _new_session(role: dict, user_id: str, voice_id: str, native: str, target: s
     )
 
 
+_TAGS = re.compile(r"<[^<>\n]*>|\[[^\[\]\n]*\]", re.IGNORECASE)
+
+
+def strip_tags(text: str) -> str:
+    """Remove <happy> and [LAUGH] style tags from text shown on screen."""
+    return re.sub(r"[ \t]{2,}", " ", _TAGS.sub("", text or "")).strip()
+
+
 def _reply(session: ChatSession, message: ChatMessage, voice_id: str, lang: str) -> dict:
     return {
         "session_id": session.id,
@@ -154,7 +163,7 @@ def _reply(session: ChatSession, message: ChatMessage, voice_id: str, lang: str)
         "role_id": session.role_id,
         "voice_id": voice_id,
         "session_lang": session.session_lang or None,
-        "reply_text": message.target_text,
+        "reply_text": strip_tags(message.target_text),
         "audio_cues": [{
             "chunk": 1,
             # The arrow in the opening question should not be read aloud.
