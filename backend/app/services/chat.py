@@ -132,11 +132,10 @@ Correction rules:
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
 {{"corrected": string, "pronunciation": string, "meaning_native": string, "explanation": string, "example": {{"present": string, "past": string, "future": string}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
 - corrected: the correct sentence in {target}, in its own script. It is spoken first.
+- pronunciation: corrected written so a {native} reader can say it — in {native} script only, never {target} script, never Latin letters unless {native} is English.
 - meaning_native: only the plain meaning of corrected, in {native}.
-- pronunciation: corrected written in {native} script, as it is said.
-- explanation: in {native}, easy everyday words, at most 60 words: the grammar and what the {target} words mean. It is spoken after corrected.
-- example: three {target} sentences, each as: sentence (how to say it, in {native} script) {native} meaning. Empty strings when the task asks for none.
-- After each {target} word or sentence in explanation, put how to say it, in {native} script, in round brackets. {native} words never get brackets.
+- explanation: in {native}, easy everyday words, at most 60 words: the grammar and the meaning. Inside it, every {target} word is written as: {target} word (<how to say it, in {native} script>) <meaning in {native}>. Round brackets hold pronunciation only — never a meaning, never a {target} word.
+- example: three {target} sentences, each as: {target} sentence (<how to say it, in {native} script>) <meaning in {native}>. Empty strings when the task asks for none.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
 - difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
@@ -158,9 +157,9 @@ def _usable(task: str, data: dict) -> bool:
     if not data.get("explanation"):
         return False
     if task in NEW_PHRASE_TASKS:
-        return bool(data.get("next_phrase_en"))
+        return bool(data.get("next_phrase_en") and data.get("pronunciation"))
     if task in CORRECTION_TASKS:
-        return bool(data.get("corrected") and data.get("meaning_native"))
+        return bool(data.get("corrected") and data.get("meaning_native") and data.get("pronunciation"))
     return True
 
 
