@@ -68,3 +68,33 @@ async def has_tags(text: str) -> bool:
         })})
     choice, probability = result["tag"]
     return choice == "yes" and probability >= settings.prism_threshold
+
+async def format_ok(
+    native: str, target: str, corrected: str, pronunciation: str,
+    explanation: str, examples: list[str],
+) -> bool:
+    """Whether a practice reply is in the required format: the sound of the sentence
+    and of every target word in round brackets, in the learner's own script."""
+    state = (
+        f"Learner's script: {native}\nLanguage being learnt: {target}\n"
+        f'Sentence: "{corrected}"\nIts sound: "{pronunciation}"\n'
+        f'Explanation: "{explanation}"\n'
+        "Examples: " + " | ".join(f'"{e}"' for e in examples)
+    )
+    result = await _decide(state, {
+        "sound": _choice(
+            f"Is the sound of the sentence written in {native} script, not in {target} "
+            "script and not in Latin letters?",
+            {"yes": f"The sound is written in {native} script",
+             "no": f"The sound is missing, or written in {target} script or in Latin letters"}),
+        "explain": _choice(
+            f"Does the explanation put the sound of every {target} word in round brackets "
+            f"in {native} script, right after that word?",
+            {"yes": f"Every {target} word has its sound in round brackets in {native} script",
+             "no": "A word has no sound bracket, or the bracket holds a meaning or another script"}),
+        "examples": _choice(
+            f"Do the example sentences each have their sound in round brackets in {native} script?",
+            {"yes": f"Each example has its sound in round brackets in {native} script",
+             "no": "An example has no sound bracket, or it is in another script or holds a meaning"}),
+    })
+    return all(choice == "yes" and p >= settings.prism_threshold for choice, p in result.values())

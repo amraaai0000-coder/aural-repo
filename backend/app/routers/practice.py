@@ -188,6 +188,37 @@ async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
     return second if _similarity(back, second["meaning_native"]) >= score else out
 
 
+async def _format_checked(out: dict, coach_args: dict, deadline: float) -> dict:
+    """Prism checks once that the reply is in the required format: the sound of the
+    sentence and of every target word in round brackets, in the learner's script.
+    When it is not, the coach is asked once more with that feedback."""
+    native, target = coach_args["native_lang"], coach_args["target_lang"]
+    names = chat_service.LANG_NAMES
+    examples = [v for v in (out.get("example") or {}).values() if v]
+    try:
+        ok = await asyncio.wait_for(
+            prism_service.format_ok(
+                names.get(native, native), names.get(target, target),
+                out.get("corrected", ""), out.get("pronunciation", ""),
+                out.get("explanation", ""), examples),
+            min(settings.prism_timeout, deadline - time.monotonic()),
+        )
+    except Exception as exc:
+        print(f"format check failed: {exc!r}")
+        return out
+    if ok or deadline - time.monotonic() < settings.practice_retry_min:
+        return out
+    second = await chat_service.generate_practice_turn(
+        **coach_args,
+        feedback=(
+            "Your last answer was not in the required format: the sound of corrected and the "
+            "sound of every word in the explanation and in each example must be in round "
+            "brackets, in the learner's script. Give the same reply again in the same JSON."
+        ),
+    )
+    return second or out
+
+
 async def _understand(
     expected: str, phrase_en: str, said: str, target_lang: str, deadline: float
 ) -> tuple[str, str | None, float]:
@@ -328,6 +359,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         out = await chat_service.generate_practice_turn(**coach_args)
         if out is not None and task in chat_service.CORRECTION_TASKS:
             out = await _checked(out, coach_args, deadline)
+        if out is not None and task != "question":
+            out = await _format_checked(out, coach_args, deadline)
 
         if out is None:
             new = task in chat_service.NEW_PHRASE_TASKS
