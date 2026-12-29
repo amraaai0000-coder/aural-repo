@@ -1,4 +1,4 @@
-# Sarvam Hackathon Feedback — Aural
+# Kirok Bench Report — Aural
 
 **Date:** 29 December 2026
 **What was tested:** the Practice coach call (Sarvam 105B, `sarvam-105b-conversations`) for every language pair in the app, over five live jobs; then the other Sarvam products Aural uses — Sarvam Prism, Sarvam Translate, Transliterate, Saaras v4, Dictate and Sarvam's latest TTS model (beta access).
