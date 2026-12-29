@@ -58,4 +58,5 @@ def split_sentences(text: str, max_chars: int = 490) -> list[str]:
             chunks.append(sentence)
         else:
             chunks.extend(_split_long_sentence(sentence, max_chars))
-    return [c for c in chunks if c]
+    # A chunk of only punctuation (a lone dot from '...') is refused by TTS.
+    return [c for c in chunks if any(ch.isalnum() for ch in c)]
