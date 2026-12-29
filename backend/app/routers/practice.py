@@ -204,6 +204,8 @@ async def _understand(
     if intent is None or probability < settings.prism_threshold:
         # There are words, so the learner spoke; only an empty transcript is unclear.
         # When unsure, answer talk rather than grade it, unless it is correct target language.
+        if intent == "translate":
+            return intent, None, probability
         sure_form = result["form"] if result["form_p"] >= settings.prism_threshold else None
         if sure_form != "right":
             if intent in chat_service.ANSWER_TASKS:
@@ -311,6 +313,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     meaning, example = "", {"present": "", "past": "", "future": ""}
     spoken: list[tuple[str, str]] = []
     feedback = ""
+    answering = task in chat_service.ANSWER_TASKS  # no new sentence to show
     if task is None:
         narration = phrases.say_again(body.native_lang)
     else:
@@ -358,13 +361,15 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         else:
             if task in chat_service.NEW_PHRASE_TASKS:
                 difficulty = out.get("difficulty") or wanted
-            elif task in ("own", "translate"):
+            elif task in ("own", "translate", "question"):
                 difficulty = out.get("difficulty") or difficulty
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
-            if task not in chat_service.ANSWER_TASKS:
+            if chat_service.gives_sentence(task, out, body.target_lang, expected):
+                answering = False
+            if not answering:
                 sentence = without_brackets(strip_tags(out["corrected"]))
-                if task in ("own", "next", "translate", "correct"):
+                if task in ("own", "next", "translate", "correct", "question"):
                     target_phrase_en = out["next_phrase_en"]
                     if not sentence:  # only the English form came back
                         sentence = await _translate(
@@ -378,7 +383,6 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             out["words"] = [{k: strip_tags(v) for k, v in w.items()} for w in out["words"]]
             out["example"] = {t: {k: strip_tags(v) for k, v in item.items()}
                               for t, item in out["example"].items()}
-            answering = task in chat_service.ANSWER_TASKS
             if answering:
                 out["words"], out["example"] = [], {}
             built = await reply_format.build(
@@ -432,7 +436,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     db.flush()
 
     # Screen and voice order: verdict, sentence, explanation, examples.
-    corrected = "" if intent in ("question", "chat") else target_text
+    corrected = "" if answering else target_text
     shown = f"{corrected} ({pronunciation})" if corrected and pronunciation else corrected
     cues = [(corrected, body.target_lang), (without_brackets(narration), body.native_lang)]
     if feedback:
@@ -495,8 +499,6 @@ def _dictate_vocabulary(expected_phrase: str) -> list[dict]:
     return [{"word": word} for word in words[:40]]
 
 
-<<<<<<< HEAD
-=======
 FALLBACK_CHUNK_SECONDS = 25
 
 
@@ -544,7 +546,6 @@ def _rest_transcript(result: dict) -> str:
     return result.get("transcript", "")
 
 
->>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
 @router.post("/stt")
 async def practice_stt(
     file: UploadFile = File(...),
@@ -554,31 +555,13 @@ async def practice_stt(
 ):
     """Turn the learner's clip into finished text with Sarvam Dictate.
 
-<<<<<<< HEAD
-    Falls back to the saaras REST endpoint if Dictate fails.
-=======
     Falls back to the saaras REST endpoint if Dictate fails, sending long WAV
     audio in pieces of at most 25 seconds.
->>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
     """
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="empty audio upload")
     lang = "" if language_code in ("", "unknown") else language_code
-<<<<<<< HEAD
-    try:
-        result = await stt_service.dictate_clip(
-            audio,
-            language_code=lang or None,
-            mode="codemix",
-            vocabulary=_dictate_vocabulary(expected_phrase) or None,
-        )
-        text = (result.get("text") or result.get("transcript") or "").strip()
-        return {"transcript": text, "raw": result}
-    except Exception:
-        pass
-=======
->>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
     try:
         result = await stt_service.dictate_clip(
             audio,

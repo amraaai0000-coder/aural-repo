@@ -5,8 +5,8 @@ from app.services import http
 INTENTS = {
     "attempt": "The learner is trying to say the expected phrase, even with mistakes, in any script",
     "own_sentence": "The learner says a sentence of their own to practise or to have translated. Never something said to the app: not a question put to the app, not a request for help, not asking or offering what to do next",
-    "translate": "The learner asks how to say a new word or sentence in the language being learnt",
-    "question": "The learner asks the app something or asks for help: what a word or sentence means or was, says they did not understand, or asks to translate or explain the current sentence, asks whether the app can help, or asks what to do next or whether to give another sentence, in any language",
+    "translate": "The learner asks how to say something in the language being learnt (for example 'How do I say this in English?'), asked in any language",
+    "question": "The learner asks what a word or sentence means or meant, says they did not understand, or asks for the current sentence to be explained, but does not ask how to say something in the language being learnt, in any language",
     "chat": "The learner is only talking to the app and not practising: for example says they want to learn a language, greets, thanks or remarks on something, in any language",
     "next": "The learner only asks to move on to the next sentence, in any language",
     "unclear": "No recognisable words",

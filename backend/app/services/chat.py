@@ -8,7 +8,7 @@ from app.config import settings
 from app.services import http
 from app.services.clean import strip_tool_calls
 from app.services.learning import LEVEL_GUIDE
-from app.services.spoken import bare
+from app.services.spoken import bare, script_share
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -159,7 +159,7 @@ _TASKS = {
     "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: first say it is not quite right, then what was wrong and why, and ask them to try again. next_phrase_en is empty.",
     "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: first say it is wrong, then what and why, and ask them to try again. next_phrase_en is empty.",
     "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: if they spoke {target}, first say whether it was right or wrong, and why; if they spoke {native}, leave it empty. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. If they ask how to say something in {target}, corrected is only that sentence in {target}, next_phrase_en is its English meaning, and give meaning_native, words and all three examples for it. Otherwise corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected.",
     "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
@@ -182,6 +182,13 @@ def _usable(task: str, data: dict) -> bool:
     if task in CORRECTION_TASKS:
         return bool(data.get("corrected") and data.get("meaning_native"))
     return True
+
+
+def gives_sentence(task: str, data: dict, target_lang: str, current: str) -> bool:
+    """A question reply that holds a new target-language sentence to show."""
+    sentence = data.get("corrected") or ""
+    return (task == "question" and script_share(sentence, target_lang) >= 0.8
+            and bare(sentence) != bare(current))
 
 
 def _three_examples(data: dict) -> bool:
@@ -252,7 +259,8 @@ async def generate_practice_turn(
             continue
         data = _parse_practice_json(raw)
         if _usable(task, data):
-            if task in ANSWER_TASKS or _three_examples(data):
+            if (task in ANSWER_TASKS and not gives_sentence(task, data, target_lang, current_target)) \
+                    or _three_examples(data):
                 return data
             best = data
             messages[-1] = {"role": "user", "content": (
