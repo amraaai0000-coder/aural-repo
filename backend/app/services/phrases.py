@@ -44,6 +44,22 @@ _TEXT = {
         "నాకు సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.", "మంచి ప్రయత్నం. ఇంకొకసారి చెప్పండి.", "బాగుంది. ముందుకు వెళ్దాం."),
 }
 
+# Lead-ins of the present, past and future examples: now, before, later.
+_LEADS = {
+    "en-IN": ("Now", "Before", "Later"),
+    "hi-IN": ("अभी", "पहले", "आगे"),
+    "bn-IN": ("এখন", "আগে", "পরে"),
+    "gu-IN": ("હમણાં", "પહેલાં", "પછી"),
+    "kn-IN": ("ಈಗ", "ಹಿಂದೆ", "ಮುಂದೆ"),
+    "ml-IN": ("ഇപ്പോൾ", "മുമ്പ്", "ഇനി"),
+    "mr-IN": ("आता", "आधी", "पुढे"),
+    "od-IN": ("ଏବେ", "ପୂର୍ବରୁ", "ପରେ"),
+    "pa-IN": ("ਹੁਣ", "ਪਹਿਲਾਂ", "ਅੱਗੇ"),
+    "ta-IN": ("இப்போது", "முன்பு", "பிறகு"),
+    "te-IN": ("ఇప్పుడు", "ఇంతకు ముందు", "తర్వాత"),
+}
+
+
 FALLBACK_PHRASES = (
     "Nice to meet you.", "Can you help me, please?", "I would like some water.",
     "Thank you very much.", "Where is the bus stop?", "How are you today?",
@@ -52,6 +68,10 @@ FALLBACK_PHRASES = (
 
 def _text(lang: str) -> tuple:
     return _TEXT.get(lang, _TEXT["en-IN"])
+
+
+def leads(native: str) -> tuple:
+    return _LEADS.get(native, _LEADS["en-IN"])
 
 
 def opening_question(native: str, target: str) -> str:

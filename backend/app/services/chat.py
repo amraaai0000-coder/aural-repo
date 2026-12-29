@@ -8,6 +8,7 @@ from app.config import settings
 from app.services import http
 from app.services.clean import strip_tool_calls
 from app.services.learning import LEVEL_GUIDE
+from app.services.spoken import bare
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -97,7 +98,7 @@ def _parse_practice_json(raw: str) -> dict:
     words = data.get("words") if isinstance(data.get("words"), list) else []
     out["words"] = [w for w in (fields(w, ("word", "note")) for w in words[:8]) if w["word"]]
     example = data.get("example") if isinstance(data.get("example"), dict) else {}
-    out["example"] = {k: fields(example.get(k), ("lead", "sentence", "note"))
+    out["example"] = {k: fields(example.get(k), ("sentence", "note"))
                       for k in ("present", "past", "future")}
     try:
         out["difficulty"] = min(5, max(1, int(data.get("difficulty"))))
@@ -134,20 +135,21 @@ Correction rules:
 - NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
-{{"corrected": string, "meaning_native": string, "intro": string, "words": [{{"word": string, "note": string}}], "example": {{"present": {{"lead": string, "sentence": string, "note": string}}, "past": {{...}}, "future": {{...}}}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
+{{"corrected": string, "meaning_native": string, "intro": string, "words": [{{"word": string, "note": string}}], "example": {{"present": {{"sentence": string, "note": string}}, "past": {{...}}, "future": {{...}}}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
 - corrected: the correct sentence in {target}, in its own script.
 - meaning_native: the plain meaning of corrected, in {native}.
-- intro: in {native}, one or two short sentences, only when the task asks for it, otherwise "".
-- words: each word of corrected, in order. word is the {target} word alone. note is in {native}: a short phrase that begins with the {native} way of saying "means", gives its meaning, then says what its ending does and for which tense or case.
-- example: the same idea in present, past and future. lead is in {native}: how one says it in that time, without a colon. sentence is the {target} sentence alone. note is in {native}: what it means, and which ending marks that time. All empty when the task asks for none.
-- Use plain {native} words: no English grammar terms unless {native} is English.
+- intro: in {native}, one or two short sentences unless the task allows more, only when the task asks for it, otherwise "".
+- words: each word of corrected, in order. word is the {target} word alone. note is in {native}: a short phrase that begins with the {native} way of saying "means", gives its meaning, then says in everyday words what its ending does (who or what it is for, or when).
+- example: three different sentences close to corrected, one each about now, the past and the future. None may repeat corrected or another one; if the verb form is the same for two times, add a time word such as yesterday or tomorrow. A request or command has no past, so use a statement with the same verb. sentence is the {target} sentence alone. note is in {native}: what it means and which word or ending shows the time; claim only what is really in the sentence. All empty when the task asks for none.
+- One word, one meaning: give each {target} word the meaning that fits its ending, and use that same meaning in meaning_native, intro, words and every note. A form that means "to me" is never explained as "my".
+- Explain in everyday {native}, without grammar jargon. Unless {native} is English, write no English words at all, such as "means", "ending", "noun", "pronoun", "case" or "root".
 - Never write pronunciation, round brackets, "=" or labels such as "Present": the app adds the sounds itself.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
 - difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
 
 _LANGUAGE_RULE = (
-    "meaning_native, intro, every lead and every note MUST be written in {native}, in {native} "
+    "meaning_native, intro and every note MUST be written in {native}, in {native} "
     "script, even though the learner spoke and is learning {target}. Only corrected, word and "
     "sentence are in {target}."
 )
@@ -157,7 +159,7 @@ _TASKS = {
     "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: first say it is not quite right, then what was wrong and why, and ask them to try again. next_phrase_en is empty.",
     "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: first say it is wrong, then what and why, and ask them to try again. next_phrase_en is empty.",
     "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: if they spoke {target}, first say whether it was right or wrong, and why; if they spoke {native}, leave it empty. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. No grading, no praise, do not repeat the sentence as a new task. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected.",
     "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
@@ -182,6 +184,12 @@ def _usable(task: str, data: dict) -> bool:
     return True
 
 
+def _three_examples(data: dict) -> bool:
+    """Present, past and future are all there and differ from each other and from corrected."""
+    sentences = [bare(item["sentence"]) for item in data["example"].values()]
+    return all(sentences) and len({bare(data["corrected"]), *sentences}) == len(sentences) + 1
+
+
 async def generate_practice_turn(
     native_lang: str,
     target_lang: str,
@@ -198,8 +206,8 @@ async def generate_practice_turn(
     deadline: float | None = None,
 ) -> dict | None:
     """One coach reply. The caller decides whether the sentence repeats or changes.
-    Retries once on a failed or malformed reply, within the deadline, then
-    returns None."""
+    Retries once on a failed or malformed reply or repeated examples, within the
+    deadline. Returns None if no reply was usable."""
     native = LANG_NAMES.get(native_lang, native_lang)
     target = LANG_NAMES.get(target_lang, target_lang)
     system = PRACTICE_SYSTEM.format(native=native, target=target)
@@ -226,7 +234,10 @@ async def generate_practice_turn(
         *(history or []),
         {"role": "user", "content": prompt},
     ]
+    best = None
     for _ in range(2):
+        if best and deadline is not None and deadline - time.monotonic() < settings.practice_retry_min:
+            break
         limit = settings.coach_timeout
         if deadline is not None:
             limit = min(limit, deadline - time.monotonic())
@@ -241,8 +252,13 @@ async def generate_practice_turn(
             continue
         data = _parse_practice_json(raw)
         if _usable(task, data):
-            return data
-    return None
+            if task in ANSWER_TASKS or _three_examples(data):
+                return data
+            best = data
+            messages[-1] = {"role": "user", "content": (
+                f"{prompt} Give three example sentences that differ from each other "
+                f"and from corrected. {language_rule}")}
+    return best
 
 
 ROLEPLAY_STYLE = (

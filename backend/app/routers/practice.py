@@ -27,7 +27,7 @@ from app.services import stt as stt_service
 from app.services import tts as tts_service
 from app.services import translate as translate_service
 from app.services import reply_format
-from app.services.spoken import without_brackets
+from app.services.spoken import script_share, without_brackets
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -184,7 +184,7 @@ async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
 
 
 async def _understand(
-    expected: str, phrase_en: str, said: str, target_lang: str, deadline: float
+    expected: str, phrase_en: str, said: str, native_lang: str, target_lang: str, deadline: float
 ) -> tuple[str, str | None, float]:
     """(intent, grade, probability). Grade is set only for an attempt."""
     if not _norm(said):
@@ -203,6 +203,15 @@ async def _understand(
     intent, probability = result["intent"], result["intent_p"]
     if intent is None or probability < settings.prism_threshold:
         # There are words, so the learner spoke; only an empty transcript is unclear.
+        # When unsure, answer talk rather than grade it, unless it is correct target language.
+        sure_form = result["form"] if result["form_p"] >= settings.prism_threshold else None
+        if sure_form != "right":
+            if intent in chat_service.ANSWER_TASKS:
+                return intent, None, probability
+            not_target = sure_form == "other" or (
+                script_share(said, native_lang) > script_share(said, target_lang))
+            if intent in (None, "own_sentence", "attempt") and not_target:
+                return "chat", None, probability
         return "own_sentence", None, probability
     if intent == "attempt" and not expected:
         intent = "own_sentence"
@@ -273,7 +282,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     said = body.user_text.strip()
 
     intent, grade, confidence = await _understand(
-        expected, phrase_en, said, body.target_lang, deadline
+        expected, phrase_en, said, body.native_lang, body.target_lang, deadline
     )
     # A right sentence of their own moves on like a correct attempt, but scores no points.
     own_right = intent == "own_right"
@@ -374,7 +383,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 out["words"], out["example"] = [], {}
             built = await reply_format.build(
                 out, "" if answering else target_text,
-                body.native_lang, body.target_lang, deadline)
+                body.native_lang, body.target_lang, deadline,
+                said=f"{said} {expected}" if answering else said)
             meaning, spoken = built["meaning"], built["spoken"]
             example = built["example"]
             narration = built["explanation"]

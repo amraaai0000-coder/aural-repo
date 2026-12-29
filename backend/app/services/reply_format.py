@@ -9,8 +9,9 @@ import unicodedata
 
 from app.config import settings
 from app.services import http
+from app.services import phrases
 from app.services import translate as translate_service
-from app.services.spoken import script_share, without_brackets
+from app.services.spoken import bare, script_share, without_brackets
 
 # Indic Unicode blocks share one layout, so a letter maps across them by offset.
 _BLOCKS = {"hi": 0x0900, "mr": 0x0900, "bn": 0x0980, "pa": 0x0A00, "gu": 0x0A80, "od": 0x0B00,
@@ -113,13 +114,25 @@ def _is_native(text: str, native: str, target: str) -> bool:
 
 
 _SLOT = re.compile(r"⟦\s*(\d+)\s*⟧")
+_LATIN = re.compile(r"(?<![-A-Za-z])[A-Za-z]{2,}")  # not an ending such as -ed
 
 
-def _mask(text: str, target: str) -> tuple[str, list[str]]:
+def _english(text: str, native: str, known: set) -> bool:
+    """English words that are not part of the target sentences of this reply."""
+    return native[:2] != "en" and any(w.casefold() not in known for w in _LATIN.findall(text))
+
+
+def _mostly_native(text: str, native: str) -> bool:
+    return script_share(text, native) > script_share(text, "en-IN")
+
+
+def _mask(text: str, native: str, target: str, known: set) -> tuple[str, list[str]]:
     """Swap target-language words for numbered slots so the translator leaves them alone."""
     words: list[str] = []
 
     def slot(match):
+        if target[:2] == "en" and _english(match.group(0), native, known):
+            return match.group(0)  # stray English, to be translated
         words.append(match.group(0))
         return f"⟦{len(words)}⟧"
 
@@ -140,22 +153,24 @@ async def _translate(text: str, route: tuple, deadline: float) -> str:
     return text
 
 
-async def _to_native(text: str, native: str, target: str, deadline: float) -> str:
+async def _to_native(text: str, native: str, target: str, deadline: float, known: set) -> str:
     """text in the learner's language, or "" rather than showing another language."""
     text = without_brackets(text)
-    if not text or _is_native(text, native, target):
+    if not text or (not _english(text, native, known) and _is_native(text, native, target)):
         return text
     masked, words = text, []
     if not _same_script(native, target):
-        masked, words = _mask(text, target)
+        masked, words = _mask(text, native, target, known)
     source = target
-    if words and any(c.isalpha() for c in _SLOT.sub("", masked)):
-        rest = _SLOT.sub("", masked)
+    rest = _SLOT.sub("", masked)
+    # Shown only if no try removes every English word.
+    spare = text if _mostly_native(rest, native) else ""
+    if _english(rest, native, known):
+        source = "en-IN"
+    elif words and any(c.isalpha() for c in rest):
         # Native prose that only quotes a lot of target words needs no translation.
         if _is_native(rest, native, target):
             return text
-        if script_share(rest, "en-IN") > 0.5:
-            source = "en-IN"
     else:
         masked, words = text, []  # the whole line is in the target language
     routes = [(source, native)] + ([(source, "en-IN", native)] if source != "en-IN" else [])
@@ -165,13 +180,17 @@ async def _to_native(text: str, native: str, target: str, deadline: float) -> st
     for payload, kept, route in attempts:
         try:
             result = await _translate(payload, route, deadline)
-            if _is_native(_SLOT.sub("", result), native, target):
+            plain = _SLOT.sub("", result)
+            if _is_native(plain, native, target):
                 result = _unmask(result, kept) if kept else result
                 if result:
-                    return without_brackets(result)
+                    if not _english(result, native, known):
+                        return without_brackets(result)
+                    if _mostly_native(plain, native):
+                        spare = spare or result
         except Exception as exc:
             print(f"translation to {native} failed: {exc!r}")
-    return ""
+    return without_brackets(spare)
 
 
 def _target_runs(target: str) -> re.Pattern:
@@ -189,7 +208,9 @@ def _sentence_end(text: str, native: str) -> str:
     return text + ("।" if native[:2] in _DANDA_LANGS else ".")
 
 
-async def build(out: dict, corrected: str, native: str, target: str, deadline: float) -> dict:
+async def build(
+    out: dict, corrected: str, native: str, target: str, deadline: float, said: str = ""
+) -> dict:
     """explanation, example lines, what the voice says for them, and meaning."""
     same = _same_script(native, target)
 
@@ -199,26 +220,30 @@ async def build(out: dict, corrected: str, native: str, target: str, deadline: f
     words = [(without_brackets(w["word"]).strip(" .।-"), w["note"]) for w in out.get("words", [])]
     words = [(word, note) for word, note in words if in_target(word)]
     examples = []
+    seen = {bare(corrected)}  # already on top, so it is not given again
     for tense in _TENSES:
         item = out.get("example", {}).get(tense) or {}
         sentence = without_brackets(item.get("sentence", "")).strip()
-        # The corrected sentence is already on top, so it is not given again.
-        if in_target(sentence) and sentence.strip(" .।") != corrected.strip(" .।"):
-            examples.append((tense, item.get("lead", ""), sentence, item.get("note", "")))
+        if in_target(sentence) and bare(sentence) not in seen:
+            seen.add(bare(sentence))
+            examples.append((tense, sentence, item.get("note", "")))
 
     fields = [out.get("meaning_native", ""), out.get("intro", "")]
     fields += [note for _, note in words]
-    for _, lead, _, note in examples:
-        fields += [lead, note]
-    fixed = await asyncio.gather(*(_to_native(f, native, target, deadline) for f in fields))
+    fields += [note for _, _, note in examples]
+    known: set = set()
+    if target[:2] == "en":
+        english = [said, corrected, *(w for w, _ in words), *(s for _, s, _ in examples)]
+        known = {w.casefold() for w in _LATIN.findall(" ".join(english))}
+    fixed = await asyncio.gather(*(_to_native(f, native, target, deadline, known) for f in fields))
     meaning, intro, rest = fixed[0], fixed[1], list(fixed[2:])
     notes = [rest.pop(0) for _ in words]
-    pairs = [(rest.pop(0).rstrip(" :："), rest.pop(0)) for _ in examples]
+    example_notes = rest
 
     runs = _target_runs(target)
-    wanted = {word for word, _ in words} | {s for _, _, s, _ in examples}
+    wanted = {word for word, _ in words} | {s for _, s, _ in examples}
     if not same:
-        for text in (intro, *notes, *(x for pair in pairs for x in pair)):
+        for text in (intro, *notes, *example_notes):
             wanted |= set(runs.findall(text))
     wanted = list(wanted)
     heard = dict(zip(wanted, await asyncio.gather(
@@ -237,14 +262,15 @@ async def build(out: dict, corrected: str, native: str, target: str, deadline: f
 
     example = {tense: "" for tense in _TENSES}
     spoken: list[tuple[str, str]] = []
-    for (tense, _, sentence, _), (lead, note) in zip(examples, pairs):
+    leads = dict(zip(_TENSES, phrases.leads(native)))
+    for (tense, sentence, _), note in zip(examples, example_notes):
+        lead = leads[tense]
         sentence = sentence.rstrip(" .।")
         heard_as = heard.get(sentence) or await sound(sentence, target, native, deadline)
         note = _sentence_end(note, native)
         line = f"{sentence} ({heard_as})" if heard_as else sentence
-        if lead:
-            line = f"{with_sounds(lead)}: {line}"
-            spoken.append((lead + ":", native))
+        line = f"{lead}: {line}"
+        spoken.append((lead + ":", native))
         spoken.append((sentence, target))
         if note:
             line = f"{line} — {with_sounds(note)}"

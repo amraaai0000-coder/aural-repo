@@ -1,9 +1,15 @@
 """Brackets hold pronunciation: they are for reading, not for the voice."""
 import re
+import unicodedata
 
 _BRACKET = re.compile(r"\s*\([^()]*\)")
 def without_brackets(text: str) -> str:
     return _BRACKET.sub("", text or "").strip()
+
+
+def bare(text: str) -> str:
+    """Letters, digits and vowel marks only, to tell whether two sentences are the same."""
+    return "".join(c for c in (text or "").casefold() if c.isalnum() or unicodedata.category(c)[0] == "M")
 
 
 _SCRIPTS = {
