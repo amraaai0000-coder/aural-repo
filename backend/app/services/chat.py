@@ -125,7 +125,7 @@ Six rules:
 3. When they are right, do not just say "well done": name the grammar that was right.
 4. Every new sentence gets a breakdown in easy words: what each word and ending does, and the tense. Never stop at naming the word order.
 5. Give one similar example in present, past and future, and say briefly what changed in each.
-6. The learner is in control. Stay on the current sentence until they try it or say "next". Never move on by yourself.
+6. The learner is in control. Stay on the current sentence until they say it correctly or ask for the next one.
 
 Correction rules:
 - Keep as many of the learner's own words as you can; change only what is wrong.
@@ -140,6 +140,7 @@ Reply with strict JSON only, no markdown, no code fences, no emotion or sound ta
 - intro: in {native}, one or two short sentences, only when the task asks for it, otherwise "".
 - words: each word of corrected, in order. word is the {target} word alone. note is in {native}: a short phrase that begins with the {native} way of saying "means", gives its meaning, then says what its ending does and for which tense or case.
 - example: the same idea in present, past and future. lead is in {native}: how one says it in that time, without a colon. sentence is the {target} sentence alone. note is in {native}: what it means, and which ending marks that time. All empty when the task asks for none.
+- Use plain {native} words: no English grammar terms unless {native} is English.
 - Never write pronunciation, round brackets, "=" or labels such as "Present": the app adds the sounds itself.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
@@ -152,21 +153,26 @@ _LANGUAGE_RULE = (
 )
 
 _TASKS = {
-    "correct": "The learner said the current sentence correctly. corrected is the current sentence. intro names the grammar they got right and says they can ask a question or say next. next_phrase_en is empty.",
-    "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: what was wrong and why, and ask them to try again. next_phrase_en is empty.",
-    "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: what was wrong and why, and ask them to try again. next_phrase_en is empty.",
-    "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: only if something was wrong, what and why, otherwise empty. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked a question about the current sentence or the language. Answer it directly in intro. No praise and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "correct": "The learner's sentence, said, is correct. intro: first tell them it is correct and name the grammar they got right. Then give the next natural sentence of the same scene: corrected is that new sentence in {target}, explained in words and example, and next_phrase_en is its English form.",
+    "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: first say it is not quite right, then what was wrong and why, and ask them to try again. next_phrase_en is empty.",
+    "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: first say it is wrong, then what and why, and ask them to try again. next_phrase_en is empty.",
+    "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: if they spoke {target}, first say whether it was right or wrong, and why; if they spoke {native}, leave it empty. next_phrase_en is the English meaning of corrected.",
+    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. No grading, no praise, do not repeat the sentence as a new task. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected.",
     "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
 }
-NEW_PHRASE_TASKS = {"next"}
+NEW_PHRASE_TASKS = {"next", "correct"}
 CORRECTION_TASKS = {"close", "wrong", "own", "translate"}
+ANSWER_TASKS = {"question", "chat"}  # no grading, no sentence
+FEEDBACK_TASKS = {"correct", "close", "wrong", "own"}  # verdict goes above the sentence
 
 
 def _usable(task: str, data: dict) -> bool:
-    if task == "question":
+    if task in ANSWER_TASKS:
         return bool(data.get("intro"))
+    if task == "correct" and not data.get("intro"):
+        return False
     if not (data.get("words") or data.get("intro")):
         return False
     if task in NEW_PHRASE_TASKS:

@@ -112,21 +112,63 @@ def _is_native(text: str, native: str, target: str) -> bool:
     return mine > 0 and (_same_script(native, target) or mine >= script_share(text, target))
 
 
+_SLOT = re.compile(r"⟦\s*(\d+)\s*⟧")
+
+
+def _mask(text: str, target: str) -> tuple[str, list[str]]:
+    """Swap target-language words for numbered slots so the translator leaves them alone."""
+    words: list[str] = []
+
+    def slot(match):
+        words.append(match.group(0))
+        return f"⟦{len(words)}⟧"
+
+    return _target_runs(target).sub(slot, text), words
+
+
+def _unmask(text: str, words: list[str]) -> str:
+    """Put the words back; "" if the translator lost or repeated a slot."""
+    if sorted(int(n) for n in _SLOT.findall(text)) != list(range(1, len(words) + 1)):
+        return ""
+    return _SLOT.sub(lambda m: words[int(m.group(1)) - 1], text)
+
+
+async def _translate(text: str, route: tuple, deadline: float) -> str:
+    for source, dest in zip(route, route[1:]):
+        limit = max(1.0, min(settings.translate_timeout, deadline - time.monotonic()))
+        text = await asyncio.wait_for(translate_service.translate_text(text, source, dest), limit)
+    return text
+
+
 async def _to_native(text: str, native: str, target: str, deadline: float) -> str:
     """text in the learner's language, or "" rather than showing another language."""
     text = without_brackets(text)
     if not text or _is_native(text, native, target):
         return text
-    # Direct first, then through English, each once.
-    for route in ((target, native), (target, "en-IN", native)):
+    masked, words = text, []
+    if not _same_script(native, target):
+        masked, words = _mask(text, target)
+    source = target
+    if words and any(c.isalpha() for c in _SLOT.sub("", masked)):
+        rest = _SLOT.sub("", masked)
+        # Native prose that only quotes a lot of target words needs no translation.
+        if _is_native(rest, native, target):
+            return text
+        if script_share(rest, "en-IN") > 0.5:
+            source = "en-IN"
+    else:
+        masked, words = text, []  # the whole line is in the target language
+    routes = [(source, native)] + ([(source, "en-IN", native)] if source != "en-IN" else [])
+    attempts = [(masked, words, route) for route in routes]
+    if words:  # last resort if every try loses a slot
+        attempts.append((text, [], (target, native)))
+    for payload, kept, route in attempts:
         try:
-            result = text
-            for source, dest in zip(route, route[1:]):
-                limit = max(1.0, min(settings.translate_timeout, deadline - time.monotonic()))
-                result = await asyncio.wait_for(
-                    translate_service.translate_text(result, source, dest), limit)
-            if _is_native(result, native, target):
-                return without_brackets(result)
+            result = await _translate(payload, route, deadline)
+            if _is_native(_SLOT.sub("", result), native, target):
+                result = _unmask(result, kept) if kept else result
+                if result:
+                    return without_brackets(result)
         except Exception as exc:
             print(f"translation to {native} failed: {exc!r}")
     return ""
@@ -188,7 +230,8 @@ async def build(out: dict, corrected: str, native: str, target: str, deadline: f
     def with_sounds(text: str) -> str:
         return text if same else runs.sub(lambda m: marked(m.group(0)), text)
 
-    parts = [_sentence_end(with_sounds(intro), native)] if intro else []
+    intro = _sentence_end(with_sounds(intro), native)
+    parts = []
     for (word, _), note in zip(words, notes):
         parts.append(_sentence_end(f"{marked(word)} {with_sounds(note)}".strip(), native))
 
@@ -207,4 +250,4 @@ async def build(out: dict, corrected: str, native: str, target: str, deadline: f
             line = f"{line} — {with_sounds(note)}"
             spoken.append((note, native))
         example[tense] = line
-    return {"explanation": " ".join(parts), "example": example, "spoken": spoken, "meaning": meaning}
+    return {"intro": intro, "explanation": " ".join(parts), "example": example, "spoken": spoken, "meaning": meaning}

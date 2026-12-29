@@ -53,9 +53,11 @@ async def message_audio(
             (message.target_text, session.target_lang),
             (without_brackets(message.narration_text), session.native_lang),
         ]
-        if message.verdict == "question":
+        if message.verdict in ("question", "chat"):
             parts = parts[1:]
         extra = json.loads(message.practice_extra or "{}")
+        if extra.get("feedback"):
+            parts.insert(0, (without_brackets(extra["feedback"]), session.native_lang))
         if "spoken" in extra:
             parts += [(text, lang) for text, lang in extra["spoken"]]
         else:  # messages saved before examples were read in full

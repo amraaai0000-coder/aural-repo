@@ -19,6 +19,13 @@ class RenameSessionRequest(BaseModel):
     title: str
 
 
+def _ordered(m) -> bool:
+    """True when the whole reply goes out as one text: verdict first, or no sentence at all."""
+    if m.sender != "assistant" or not m.practice_extra:
+        return False
+    return m.verdict in ("question", "chat") or bool(json.loads(m.practice_extra).get("feedback"))
+
+
 def _target_text(m) -> str | None:
     if m.sender != "assistant" or not m.target_text:
         return m.target_text
@@ -30,8 +37,17 @@ def _target_text(m) -> str | None:
 def _narration(m) -> str | None:
     if m.sender != "assistant" or not m.narration_text:
         return m.narration_text
-    lines = json.loads(m.practice_extra or "{}").get("lines", [])
-    return "\n".join([strip_tool_calls(m.narration_text), *lines])
+    extra = json.loads(m.practice_extra or "{}")
+    parts = [strip_tool_calls(m.narration_text), *extra.get("lines", [])]
+    if extra.get("feedback"):
+        parts.insert(0, _target_text(m) or "")
+        parts.insert(0, extra["feedback"])
+    return "\n".join(p for p in parts if p)
+
+
+def _title(session) -> str:
+    # Sessions saved before the rename still carry the old default title.
+    return "Learn" if session.title == "Practice" else session.title
 
 
 @router.get("/sessions")
@@ -56,7 +72,7 @@ def list_sessions(
                 "voice_id": s.voice_id,
                 "native_lang": s.native_lang,
                 "target_lang": s.target_lang,
-                "title": s.title,
+                "title": _title(s),
                 "created_at": s.created_at,
                 "updated_at": s.updated_at,
                 "message_count": sum(m.verdict != "feedback" for m in s.messages),
@@ -87,7 +103,7 @@ def get_session(
         "native_lang": session.native_lang,
         "target_lang": session.target_lang,
         "session_lang": session.session_lang,
-        "title": session.title,
+        "title": _title(session),
         "created_at": session.created_at,
         "updated_at": session.updated_at,
         "messages": [
@@ -95,7 +111,7 @@ def get_session(
                 "id": m.id,
                 "sender": m.sender,
                 "narration_text": _narration(m),
-                "target_text": _target_text(m),
+                "target_text": None if _ordered(m) else _target_text(m),
                 "options": split_options(m.target_text)[1] if m.sender == "assistant" else [],
                 "target_en": m.target_en,
                 "verdict": m.verdict,
