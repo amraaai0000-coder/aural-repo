@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, Integer, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String, Text, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -24,6 +24,13 @@ class ChatSession(Base):
     # Roleplay: NULL = session from before this column, "" = waiting for the choice.
     session_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
     scene: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Tech Recruiter: NULL = company not asked, "" = waiting, else JSON of the search.
+    research: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quiz_round: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quiz_answered: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quiz_right: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quiz_first_right: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -42,6 +49,9 @@ class ChatMessage(Base):
     target_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # correct | close | wrong | other
+    difficulty: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)  # Prism grade
+    practice_extra: Mapped[str | None] = mapped_column(Text, nullable=True)  # pronunciation, examples
     audio_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     audio_lang: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -74,6 +84,9 @@ class User(Base):
     native_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     target_lang: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     theme_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="dark")
+    font_style: Mapped[str] = mapped_column(String(16), nullable=False, default="noto_serif")
+    # True only for a new account that has not chosen a level yet.
+    needs_level: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -97,3 +110,13 @@ class TurnRecord(Base):
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     response: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UserLanguageLevel(Base):
+    __tablename__ = "user_language_levels"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lang: Mapped[str] = mapped_column(String(8), primary_key=True)
+    level: Mapped[str] = mapped_column(String(16), nullable=False)
+    points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

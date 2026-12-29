@@ -14,7 +14,7 @@ Practice mode uses a two-part English-pivot flow so narration and the practiced 
 
 Supporting services:
 
-- `saaras:v4` speech-to-text transcribes learner audio (streaming WebSocket or REST fallback).
+- Dictate (`dictate-v1-2026-11-05`, mode `codemix`) turns the learner audio into finished text, with the expected phrase words as vocabulary; `saaras:v4` speech-to-text stays as the fallback.
 - `sarvam-prism` grades each spoken attempt against the expected phrase and returns a verdict of correct, close, wrong, or other with calibrated probabilities.
 - Roleplay mode keeps the coach in character, allows subtle emotion tags such as `<happy>` and sound tags such as `[LAUGH]`, and synthesizes replies with the tags preserved so the voice acts them out.
 

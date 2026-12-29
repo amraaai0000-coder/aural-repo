@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import ChatMessage, ChatSession, ProgressStat, User
+from app.services import learning
 from app.services.auth_utils import get_current_user
 
 router = APIRouter(prefix="/api/progress", tags=["progress"])
@@ -63,7 +64,20 @@ def get_progress(
     latest = stat_rows[0] if stat_rows else None
     alive = latest is not None and latest.practice_date >= today - timedelta(days=1)
     streak = latest.streak_days if alive else 0
+    levels = learning.levels_for(db, user_id)
+    points = learning.points_for(db, user_id)
+    selected = {target_lang} if target_lang else {*points, current_user.target_lang} - {None}
+    languages = {
+        lang: {
+            "level": levels.get(lang, "beginner"),
+            "points": points.get(lang, 0),
+            "mastery": learning.score(learning.attempts(db, user_id, lang)),
+            "trend": learning.trend(db, user_id, lang),
+        }
+        for lang in {*by_lang, *langs_json, *selected}
+    }
     return {
+        "languages": languages,
         "user_id": user_id,
         "total_turns": total_turns,
         "total_sessions": sum(by_lang.values()),

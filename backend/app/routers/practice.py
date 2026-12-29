@@ -1,4 +1,7 @@
+import asyncio
 import json
+import struct
+import time
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -14,13 +17,17 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.config import settings
 from app.models import ChatMessage, ChatSession, ProgressStat, TurnRecord, User
+from app.routers.roleplay import strip_tags
 from app.services.auth_utils import get_current_user
 from app.services import chat as chat_service
+from app.services import learning
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import stt as stt_service
 from app.services import tts as tts_service
 from app.services import translate as translate_service
+from app.services import reply_format
+from app.services.spoken import script_share, without_brackets
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -100,7 +107,7 @@ def _get_or_create_session(
         mode="practice",
         native_lang=native_lang,
         target_lang=target_lang,
-        title="Practice",
+        title="Learn",
     )
     db.add(session)
     return session
@@ -125,18 +132,60 @@ def _claim_turn(db: Session, key: str) -> dict | None:
     return None
 
 
-def _wrong_tries(replies: list[ChatMessage], phrase_en: str) -> int:
-    """Wrong attempts already made at the current phrase (newest reply first).
-    The oldest reply of the run introduced the phrase, so it does not count."""
-    run = []
-    for reply in replies:
-        if reply.target_en != phrase_en:
-            break
-        run.append(reply)
-    return sum(1 for reply in run[:-1] if reply.verdict == "wrong")
+def _similarity(a: str, b: str) -> float:
+    """0..1 overlap of two sentences: shared words or shared letter pairs,
+    whichever is higher, so word endings do not count as a full mismatch."""
+    words_a, words_b = ({w for w in map(_norm, t.split()) if w} for t in (a, b))
+    pairs_a, pairs_b = (
+        {s[i:i + 2] for i in range(len(s) - 1)} or {s} for s in (_norm(a), _norm(b))
+    )
+    if not words_a or not words_b:
+        return 0.0
+    words = len(words_a & words_b) / len(words_a | words_b)
+    return max(words, 2 * len(pairs_a & pairs_b) / (len(pairs_a) + len(pairs_b)))
 
 
-async def _understand(expected: str, phrase_en: str, said: str, target_lang: str) -> tuple[str, str | None, float]:
+async def _translate(text: str, source: str, target: str, deadline: float) -> str | None:
+    """Translation within the turn's time budget, or None."""
+    limit = min(settings.translate_timeout, deadline - time.monotonic())
+    if limit < 0.5:
+        return None
+    try:
+        return await asyncio.wait_for(translate_service.translate_text(text, source, target), limit)
+    except Exception as exc:
+        print(f"translation failed: {exc!r}")
+        return None
+
+
+async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
+    """Translate the corrected sentence back and compare it with the meaning.
+    On a mismatch ask the coach once more; the learner is never asked."""
+    native, target = coach_args["native_lang"], coach_args["target_lang"]
+    back = await _translate(out["corrected"], target, native, deadline)
+    if back is None:
+        return out
+    score = _similarity(back, out["meaning_native"])
+    if score >= settings.practice_match_threshold or deadline - time.monotonic() < settings.practice_retry_min:
+        return out
+    second = await chat_service.generate_practice_turn(
+        **coach_args,
+        feedback=(
+            f"Your last answer had corrected={out['corrected']!r} and "
+            f"meaning_native={out['meaning_native']!r}, but translating corrected back gives "
+            f"{back!r}. The meanings do not match: fix corrected or fix meaning_native."
+        ),
+    )
+    if second is None:
+        return out
+    back = await _translate(second["corrected"], target, native, deadline)
+    if back is None:  # no time left to compare; the retry was asked to fix it
+        return second
+    return second if _similarity(back, second["meaning_native"]) >= score else out
+
+
+async def _understand(
+    expected: str, phrase_en: str, said: str, native_lang: str, target_lang: str, deadline: float
+) -> tuple[str, str | None, float]:
     """(intent, grade, probability). Grade is set only for an attempt."""
     if not _norm(said):
         return "unclear", None, 0.0
@@ -144,18 +193,34 @@ async def _understand(expected: str, phrase_en: str, said: str, target_lang: str
     if any(e and _norm(e) == _norm(said) for e in exact):
         return "attempt", "correct", 1.0
     try:
-        result = await prism_service.classify(expected, said)
+        result = await asyncio.wait_for(
+            prism_service.classify(
+                expected, said, chat_service.LANG_NAMES.get(target_lang, target_lang)),
+            min(settings.prism_timeout, deadline - time.monotonic()),
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
     intent, probability = result["intent"], result["intent_p"]
     if intent is None or probability < settings.prism_threshold:
-        return "unclear", None, probability
+        # There are words, so the learner spoke; only an empty transcript is unclear.
+        # When unsure, answer talk rather than grade it, unless it is correct target language.
+        sure_form = result["form"] if result["form_p"] >= settings.prism_threshold else None
+        if sure_form != "right":
+            if intent in chat_service.ANSWER_TASKS:
+                return intent, None, probability
+            not_target = sure_form == "other" or (
+                script_share(said, native_lang) > script_share(said, target_lang))
+            if intent in (None, "own_sentence", "attempt") and not_target:
+                return "chat", None, probability
+        return "own_sentence", None, probability
+    if intent == "attempt" and not expected:
+        intent = "own_sentence"
+    if intent == "own_sentence" and result["form"] == "right" and result["form_p"] >= settings.prism_threshold:
+        return "own_right", None, probability
     if intent != "attempt":
         return intent, None, probability
-    if not expected:
-        return "other_speech", None, probability
     if result["grade"] is None or result["grade_p"] < settings.prism_threshold:
-        return "unclear", None, result["grade_p"]
+        return "attempt", "wrong", result["grade_p"]
     return "attempt", result["grade"], result["grade_p"]
 
 
@@ -189,11 +254,13 @@ async def practice_turn(
 
 
 async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dict:
-    """Decide intent, grade an attempt, decide repeat or next phrase, coach.
+    """Decide intent, grade an attempt, coach, and check a correction.
 
-    The phrase to compare with is the server's last one; body.expected_phrase
-    is ignored.
+    The sentence to compare with is the server's last one; body.expected_phrase
+    is ignored. It changes only when the learner says their own sentence or
+    asks for the next one.
     """
+    deadline = time.monotonic() + settings.practice_budget
     session: ChatSession | None = None
     messages: list[ChatMessage] = []
     if body.session_id:
@@ -214,30 +281,36 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     expected = (last.target_text or phrase_en) if last else ""
     said = body.user_text.strip()
 
-    intent, grade, confidence = await _understand(expected, phrase_en, said, body.target_lang)
+    intent, grade, confidence = await _understand(
+        expected, phrase_en, said, body.native_lang, body.target_lang, deadline
+    )
+    # A right sentence of their own moves on like a correct attempt, but scores no points.
+    own_right = intent == "own_right"
+    if own_right:
+        intent = "own_sentence"
+    task = {"unclear": None, "question": "question", "chat": "chat", "next": "next",
+            "own_sentence": "own", "translate": "translate", "attempt": grade}[intent]
+    if own_right:
+        task = "correct"
 
-    level_note = ""
-    if intent == "unclear":
-        task = None
-    elif intent == "help":
-        task = "help" if phrase_en else "help_first"
-    elif intent == "other_speech":
-        task = "new_topic"
-    elif grade == "correct":
-        task = "advance"
-        previous = next((r.verdict for r in replies if r.verdict in ("correct", "close", "wrong")), None)
-        if previous == "correct":
-            level_note = "They have two correct answers in a row, so make the next phrase a little harder."
-    elif grade == "close":
-        task = "retry_close"
-    elif _wrong_tries(replies, phrase_en) >= 1:
-        task = "easier"
-    else:
-        task = "retry_wrong"
+    level = learning.level_for(db, user_id, body.target_lang)
+    recent = learning.attempts(db, user_id, body.target_lang, limit=10)
+    share = learning.accuracy(recent)
+    difficulty = last.difficulty if last else None
+    wanted = learning.next_difficulty(difficulty, level, recent)
+    target_name = chat_service.LANG_NAMES.get(body.target_lang, body.target_lang)
+    level_note = f"The learner's level in {target_name} is {level}: {learning.LEVEL_GUIDE[level]}."
+    if share is not None:
+        level_note += f" Recent accuracy: {round(share * 100)}%."
+    attempted = difficulty  # points are for the sentence the learner just said
+    if task in chat_service.NEW_PHRASE_TASKS:
+        level_note += f" Next phrase difficulty: {wanted} of 5."
 
     target_phrase_en, target_text = phrase_en, expected
     scene = (session.scene or "") if session else ""
-
+    meaning, example = "", {"present": "", "past": "", "future": ""}
+    spoken: list[tuple[str, str]] = []
+    feedback = ""
     if task is None:
         narration = phrases.say_again(body.native_lang)
     else:
@@ -246,39 +319,85 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             if m.sender == "user":
                 history.append({"role": "user", "content": m.narration_text or ""})
             elif history:  # the model expects the history to start with the learner
+                # Sentence only: an old explanation in the wrong language gets copied.
                 history.append({"role": "assistant", "content": json.dumps(
-                    {"narration": m.narration_text, "target_phrase_en": m.target_en},
-                    ensure_ascii=False)})
+                    {"corrected": m.target_text}, ensure_ascii=False)})
         used = [r.target_en for r in replies if r.target_en]
-        out = await chat_service.generate_practice_turn(
+        coach_args = dict(
             native_lang=body.native_lang,
             target_lang=body.target_lang,
             task=task,
             said=said,
+            current_target=expected,
+            corrected="",
             current_en=phrase_en,
             scene=scene,
             level_note=level_note,
             history=history,
             used=used,
+            deadline=deadline,
         )
-        new_phrase = task in chat_service.NEW_PHRASE_TASKS
+        out = await chat_service.generate_practice_turn(**coach_args)
+        if out is not None and task in chat_service.CORRECTION_TASKS:
+            out = await _checked(out, coach_args, deadline)
+
         if out is None:
-            narration = (phrases.carry_on if new_phrase else phrases.try_again)(body.native_lang)
-            out = {"target_phrase_en": next(
-                (p for p in phrases.FALLBACK_PHRASES if p not in used), phrases.FALLBACK_PHRASES[0])}
+            new = task in chat_service.NEW_PHRASE_TASKS
+            fixed = (phrases.carry_on if new else
+                     phrases.say_again if task in chat_service.ANSWER_TASKS else
+                     phrases.try_again)(body.native_lang)
+            if task in chat_service.FEEDBACK_TASKS:
+                feedback, narration = fixed, ""
+            else:
+                narration = fixed
+            if new:
+                target_phrase_en = next(
+                    (p for p in phrases.FALLBACK_PHRASES if p not in used), phrases.FALLBACK_PHRASES[0])
+                target_text = await _translate(
+                    target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
         else:
-            narration = out["narration"]
-            if out.get("scene") and (task == "new_topic" or not scene):
+            if task in chat_service.NEW_PHRASE_TASKS:
+                difficulty = out.get("difficulty") or wanted
+            elif task in ("own", "translate"):
+                difficulty = out.get("difficulty") or difficulty
+            if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
-        if new_phrase:
-            target_phrase_en = target_text = out["target_phrase_en"]
-            if body.target_lang != "en-IN":
-                try:
-                    target_text = await translate_service.translate_text(
-                        target_phrase_en, "en-IN", body.target_lang
-                    )
-                except Exception as exc:
-                    print(f"translation failed, keeping English: {exc}")
+            if task not in chat_service.ANSWER_TASKS:
+                sentence = without_brackets(strip_tags(out["corrected"]))
+                if task in ("own", "next", "translate", "correct"):
+                    target_phrase_en = out["next_phrase_en"]
+                    if not sentence:  # only the English form came back
+                        sentence = await _translate(
+                            target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
+                target_text = sentence or expected
+                if body.target_lang == "en-IN":
+                    target_phrase_en = target_text
+
+            for key in ("intro", "meaning_native"):
+                out[key] = strip_tags(out[key])
+            out["words"] = [{k: strip_tags(v) for k, v in w.items()} for w in out["words"]]
+            out["example"] = {t: {k: strip_tags(v) for k, v in item.items()}
+                              for t, item in out["example"].items()}
+            answering = task in chat_service.ANSWER_TASKS
+            if answering:
+                out["words"], out["example"] = [], {}
+            built = await reply_format.build(
+                out, "" if answering else target_text,
+                body.native_lang, body.target_lang, deadline,
+                said=f"{said} {expected}" if answering else said)
+            meaning, spoken = built["meaning"], built["spoken"]
+            example = built["example"]
+            narration = built["explanation"]
+            if task in chat_service.FEEDBACK_TASKS:
+                feedback = built["intro"]
+            else:
+                narration = " ".join(t for t in (built["intro"], narration) if t)
+            if not (feedback or narration):
+                fallback = phrases.say_again if answering else phrases.try_again
+                narration = fallback(body.native_lang)
+
+    pronunciation = await reply_format.sound(
+        target_text, body.target_lang, body.native_lang, deadline) if target_text else ""
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
@@ -298,14 +417,30 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         target_text=target_text,
         target_en=target_phrase_en,
         verdict=verdict,
+        difficulty=difficulty or wanted,
+        confidence=confidence if grade else None,
+        practice_extra=json.dumps(
+            {"pronunciation": pronunciation, "feedback": feedback, "spoken": spoken,
+             "lines": [v for v in example.values() if v]}, ensure_ascii=False),
     )
     db.add(reply)
+    if grade:
+        learning.add_points(db, user_id, body.target_lang, grade, attempted or difficulty or wanted, confidence)
     if intent != "unclear":  # noise and empty turns do not count for the streak
         _bump_progress(db, user_id, body.target_lang)
     session.updated_at = datetime.now(timezone.utc)
     db.flush()
 
-    cues = [(narration, body.native_lang), (target_text, body.target_lang)]
+    # Screen and voice order: verdict, sentence, explanation, examples.
+    corrected = "" if intent in ("question", "chat") else target_text
+    shown = f"{corrected} ({pronunciation})" if corrected and pronunciation else corrected
+    cues = [(corrected, body.target_lang), (without_brackets(narration), body.native_lang)]
+    if feedback:
+        cues.insert(0, (without_brackets(feedback), body.native_lang))
+        # The app always draws "corrected" first, so send the ordered text as one block.
+        narration = "\n".join(t for t in (feedback, shown, narration) if t)
+        shown = ""
+    cues += spoken
     return {
         "session_id": session.id,
         "message_id": reply.id,
@@ -315,9 +450,13 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         "narration": narration,
         "target_phrase_en": target_phrase_en,
         "target_text": target_text,
+        "corrected": shown,
+        "meaning_native": meaning,
+        "explanation": narration,
+        "example": example,
         "audio_cues": [
             {"chunk": i, "text": text, "lang": lang, "voice_id": body.voice_id, "pace": 1.0}
-            for i, (text, lang) in enumerate(cues, start=1) if text
+            for i, (text, lang) in enumerate((c for c in cues if c[0]), start=1)
         ],
     }
 
@@ -356,6 +495,56 @@ def _dictate_vocabulary(expected_phrase: str) -> list[dict]:
     return [{"word": word} for word in words[:40]]
 
 
+<<<<<<< HEAD
+=======
+FALLBACK_CHUNK_SECONDS = 25
+
+
+def _split_wav(audio: bytes, seconds: int = FALLBACK_CHUNK_SECONDS) -> list[bytes]:
+    """Cut a WAV into valid WAV files of at most this length. Anything that is
+    not a readable WAV is returned unchanged, as one piece."""
+    if len(audio) < 12 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return [audio]
+    fmt = data = None
+    offset = 12
+    while offset + 8 <= len(audio):
+        tag = audio[offset:offset + 4]
+        size = struct.unpack_from("<I", audio, offset + 4)[0]
+        body = offset + 8
+        if tag == b"fmt ":
+            fmt = audio[body:body + size]
+        elif tag == b"data":
+            # Streaming recorders may leave the size as 0 or too large.
+            data = audio[body:body + size] if size else audio[body:]
+            break
+        offset = body + size + size % 2
+    if fmt is None or len(fmt) < 16 or not data:
+        return [audio]
+    channels, rate = struct.unpack_from("<HI", fmt, 2)
+    bits = struct.unpack_from("<H", fmt, 14)[0]
+    frame = channels * ((bits + 7) // 8)
+    step = seconds * rate * frame
+    if step <= 0:
+        return [audio]
+    if len(data) <= step:
+        return [audio]
+    fmt_chunk = b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"\0" * (len(fmt) % 2)
+    pieces = []
+    for start in range(0, len(data), step):
+        part = data[start:start + step]
+        body = b"WAVE" + fmt_chunk + b"data" + struct.pack("<I", len(part)) + part + b"\0" * (len(part) % 2)
+        pieces.append(b"RIFF" + struct.pack("<I", len(body)) + body)
+    return pieces
+
+
+def _rest_transcript(result: dict) -> str:
+    transcripts = result.get("transcripts") or []
+    if transcripts and isinstance(transcripts, list):
+        return transcripts[0].get("transcript", "") if isinstance(transcripts[0], dict) else ""
+    return result.get("transcript", "")
+
+
+>>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
 @router.post("/stt")
 async def practice_stt(
     file: UploadFile = File(...),
@@ -365,12 +554,18 @@ async def practice_stt(
 ):
     """Turn the learner's clip into finished text with Sarvam Dictate.
 
+<<<<<<< HEAD
     Falls back to the saaras REST endpoint if Dictate fails.
+=======
+    Falls back to the saaras REST endpoint if Dictate fails, sending long WAV
+    audio in pieces of at most 25 seconds.
+>>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
     """
     audio = await file.read()
     if not audio:
         raise HTTPException(status_code=400, detail="empty audio upload")
     lang = "" if language_code in ("", "unknown") else language_code
+<<<<<<< HEAD
     try:
         result = await stt_service.dictate_clip(
             audio,
@@ -382,15 +577,27 @@ async def practice_stt(
         return {"transcript": text, "raw": result}
     except Exception:
         pass
+=======
+>>>>>>> e4bf30d1fa983f1e354fb94e12d40a1751f4624f
     try:
-        result = await stt_service.transcribe_rest(
-            audio, language_code=language_code, mode="codemix"
+        result = await stt_service.dictate_clip(
+            audio,
+            language_code=lang or None,
+            mode="codemix",
+            vocabulary=_dictate_vocabulary(expected_phrase) or None,
         )
+        text = (result.get("text") or result.get("transcript") or "").strip()
+        return {"transcript": text, "raw": result}
+    except Exception:
+        pass
+    results = []
+    try:
+        for piece in _split_wav(audio):
+            results.append(await stt_service.transcribe_rest(
+                piece, language_code=language_code, mode="codemix"
+            ))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"stt failed: {exc}")
-    transcripts = result.get("transcripts") or []
-    if transcripts and isinstance(transcripts, list):
-        transcript = transcripts[0].get("transcript", "") if isinstance(transcripts[0], dict) else ""
-    else:
-        transcript = result.get("transcript", "")
-    return {"transcript": transcript, "raw": result}
+    texts = (_rest_transcript(result) for result in results)
+    transcript = " ".join(text.strip() for text in texts if text and text.strip())
+    return {"transcript": transcript, "raw": results[0] if len(results) == 1 else {"chunks": results}}

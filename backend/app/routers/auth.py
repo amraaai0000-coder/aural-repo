@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import secrets
@@ -6,16 +7,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from sqlalchemy.orm import object_session
+from app.services import learning
 from app.config import settings
 from app.db import get_db
-from app.models import EmailOtpCode, User
+from app.models import ChatSession, EmailOtpCode, ProgressStat, TurnRecord, User, UserLanguageLevel
 from app.services.auth_utils import (
     MAX_PASSWORD_BYTES,
     create_access_token,
@@ -24,6 +27,7 @@ from app.services.auth_utils import (
     hash_password,
     verify_otp_code,
 )
+from app.services import storage
 from app.services.brevo import send_otp_email
 from app.services.chat import LANG_NAMES
 
@@ -43,7 +47,8 @@ ALLOWED_AVATAR_CONTENT_TYPES = {
     "image/png",
     "image/webp",
 }
-ALLOWED_THEME_MODES = {"dark", "light"}
+ALLOWED_THEME_MODES = {"dark", "light", "system"}
+ALLOWED_FONT_STYLES = {"noto_serif", "system"}
 
 
 class EmailSendCodeRequest(BaseModel):
@@ -72,6 +77,7 @@ class PreferencesUpdateRequest(BaseModel):
     native_lang: str | None = None
     target_lang: str | None = None
     theme_mode: str | None = None
+    font_style: str | None = None
 
 
 def _normalize_email(raw: str) -> str:
@@ -85,6 +91,10 @@ def _normalize_email(raw: str) -> str:
 
 
 def _serialize_user(user: User) -> dict:
+    levels = learning.levels_for(object_session(user), user.id)
+    # Older accounts are never asked for a level; they start as beginners.
+    if user.target_lang and not user.needs_level:
+        levels.setdefault(user.target_lang, "beginner")
     return {
         "id": user.id,
         "email": user.email,
@@ -94,7 +104,9 @@ def _serialize_user(user: User) -> dict:
         "native_lang": user.native_lang,
         "target_lang": user.target_lang,
         "theme_mode": user.theme_mode or "dark",
+        "font_style": user.font_style or "noto_serif",
         "created_at": user.created_at,
+        "levels": levels,
     }
 
 
@@ -219,7 +231,7 @@ def verify_email_code(payload: EmailVerifyCodeRequest, db: Session = Depends(get
 
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(email=email, provider="email")
+        user = User(email=email, needs_level=True, provider="email")
         db.add(user)
         db.flush()
     db.commit()
@@ -289,7 +301,7 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
 
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(email=email, provider="google", avatar_url=picture)
+        user = User(email=email, needs_level=True, provider="google", avatar_url=picture)
         db.add(user)
         db.commit()
         db.refresh(user)
@@ -312,6 +324,39 @@ def get_me(current_user: User = Depends(get_current_user)):
     return _serialize_user(current_user)
 
 
+@router.delete("/account")
+def delete_account(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete the account with its sessions, messages, progress, levels, avatar and audio."""
+    user_id = str(current_user.id)
+    files = []
+    for session in db.scalars(select(ChatSession).where(ChatSession.client_id == user_id)):
+        files += [storage.reply_key(user_id, m.audio_id) for m in session.messages if m.audio_id]
+        db.delete(session)
+    avatar = current_user.avatar_url or ""
+    if avatar.startswith(("/api/auth/avatar/", "/uploads/avatars/")):
+        name = Path(avatar).name
+        if storage.enabled():
+            files.append(f"avatars/{name}")
+        else:
+            (AVATAR_UPLOAD_DIR / name).unlink(missing_ok=True)
+    db.execute(delete(ProgressStat).where(ProgressStat.client_id == user_id))
+    db.execute(delete(UserLanguageLevel).where(UserLanguageLevel.user_id == user_id))
+    db.execute(delete(TurnRecord).where(TurnRecord.key.startswith(f"{user_id}:")))
+    db.execute(delete(EmailOtpCode).where(EmailOtpCode.email == current_user.email))
+    db.delete(current_user)
+    db.commit()
+    if storage.enabled():
+        for key in files:
+            try:
+                storage.delete(key)
+            except Exception as exc:  # the account is already gone
+                logger.error("Could not delete %s: %s", key, exc)
+    return {"deleted": True}
+
+
 @router.patch("/preferences")
 def update_preferences(
     payload: PreferencesUpdateRequest,
@@ -332,7 +377,12 @@ def update_preferences(
     if payload.theme_mode is not None and payload.theme_mode not in ALLOWED_THEME_MODES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="theme_mode must be 'dark' or 'light'",
+            detail="theme_mode must be 'dark', 'light' or 'system'",
+        )
+    if payload.font_style is not None and payload.font_style not in ALLOWED_FONT_STYLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="font_style must be 'noto_serif' or 'system'",
         )
 
     effective_native = payload.native_lang or current_user.native_lang
@@ -349,6 +399,8 @@ def update_preferences(
         current_user.target_lang = payload.target_lang
     if payload.theme_mode is not None:
         current_user.theme_mode = payload.theme_mode
+    if payload.font_style is not None:
+        current_user.font_style = payload.font_style
 
     db.add(current_user)
     db.commit()
@@ -441,22 +493,28 @@ async def upload_avatar(
             detail="File content does not match a supported image format (jpg, jpeg, png, webp)",
         )
 
-    AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"{current_user.id}_{uuid.uuid4().hex}{detected_ext}"
-    dest = AVATAR_UPLOAD_DIR / filename
-    dest.write_bytes(content)
-
     old_url = current_user.avatar_url or ""
-    avatar_url = f"/uploads/avatars/{filename}"
+    use_s3 = storage.enabled()
+    if use_s3:
+        await asyncio.to_thread(storage.put, f"avatars/{filename}", content)
+        avatar_url = f"/api/auth/avatar/{filename}"
+    else:
+        AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        dest = AVATAR_UPLOAD_DIR / filename
+        dest.write_bytes(content)
+        avatar_url = f"/uploads/avatars/{filename}"
+
     current_user.avatar_url = avatar_url
     db.add(current_user)
     try:
         db.commit()
     except Exception:
-        dest.unlink(missing_ok=True)
+        if not use_s3:
+            dest.unlink(missing_ok=True)
         raise
 
-    if old_url.startswith("/uploads/avatars/"):
+    if old_url.startswith("/uploads/avatars/") and not use_s3:
         old_name = Path(old_url).name
         old_path = AVATAR_UPLOAD_DIR / old_name
         if (
@@ -470,3 +528,25 @@ async def upload_avatar(
                 pass
 
     return {"avatar_url": avatar_url}
+
+
+@router.get("/avatar/{filename}")
+async def get_avatar(filename: str):
+    """Serve a stored avatar image from S3."""
+    if not storage.enabled() or "/" in filename or ".." in filename:
+        raise HTTPException(status_code=404, detail="avatar not found")
+    data = await asyncio.to_thread(storage.get, f"avatars/{filename}")
+    if data is None:
+        raise HTTPException(status_code=404, detail="avatar not found")
+    lower = filename.lower()
+    if lower.endswith(".png"):
+        media_type = "image/png"
+    elif lower.endswith(".webp"):
+        media_type = "image/webp"
+    else:
+        media_type = "image/jpeg"
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

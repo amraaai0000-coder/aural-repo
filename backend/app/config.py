@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     prism_model: str = "sarvam-prism"
     llm_base_url: str = "https://api.sarvam.ai/v1"
     llm_model: str = "sarvam-105b-conversations"
+    transliterate_url: str = "https://api.sarvam.ai/transliterate"
     translate_url: str = "https://api.sarvam.ai/translate"
     translate_model: str = "sarvam-translate:v1"
     tts_stream_url: str = "https://api.sarvam.ai/text-to-speech/stream"
@@ -54,9 +55,23 @@ class Settings(BaseSettings):
     # Below this top-choice probability the learner is asked to say it again.
     prism_threshold: float = 0.6
     prism_timeout: float = 6.0
-    coach_timeout: float = 8.0
+    coach_timeout: float = 12.0
     roleplay_timeout: float = 20.0
     translate_timeout: float = 5.0
+    # One /practice/turn (Prism, coach, translate and the retry) ends within this,
+    # leaving room for speech inside the app's 25 s.
+    practice_budget: float = 19.0
+    practice_retry_min: float = 6.0
+    # Back-translation similarity (0..1) below this asks the coach once more.
+    practice_match_threshold: float = 0.35
+    practice_max_tokens: int = 1600
+
+    tavily_api_key: str = ""
+    tavily_timeout: float = 8.0
+    # GLM 5.3 runs on Sarvam Token Factory: the same Sarvam API key, V2 endpoint.
+    token_factory_base_url: str = "https://api.sarvam.ai/v2"
+    glm_model: str = "glm5.3"
+    glm_timeout: float = 40.0
 
     silence_ms: int = 600
     max_tts_chars: int = 490
