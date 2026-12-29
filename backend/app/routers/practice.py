@@ -175,8 +175,9 @@ async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
             f"{back!r}. The meanings do not match: fix corrected or fix meaning_native."
         ),
     )
-    if second is None:
-        return out
+    if second is None or (chat_service._review(coach_args["task"], second, target)[1]
+                          < chat_service._review(coach_args["task"], out, target)[1]):
+        return out  # never trade a complete reply for a poorer one
     back = await _translate(second["corrected"], target, native, deadline)
     if back is None:  # no time left to compare; the retry was asked to fix it
         return second
@@ -314,6 +315,7 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     spoken: list[tuple[str, str]] = []
     feedback = ""
     answering = task in chat_service.ANSWER_TASKS  # no new sentence to show
+    unanswered = False  # question or translate with nothing new to show
     if task is None:
         narration = phrases.say_again(body.native_lang)
     else:
@@ -346,7 +348,10 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
 
         if out is None:
             new = task in chat_service.NEW_PHRASE_TASKS
+            unanswered = task in chat_service.ASK_TASKS
+            answering = answering or unanswered
             fixed = (phrases.carry_on if new else
+                     phrases.no_answer if unanswered else
                      phrases.say_again if task in chat_service.ANSWER_TASKS else
                      phrases.try_again)(body.native_lang)
             if task in chat_service.FEEDBACK_TASKS:
@@ -357,7 +362,9 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 target_phrase_en = next(
                     (p for p in phrases.FALLBACK_PHRASES if p not in used), phrases.FALLBACK_PHRASES[0])
                 target_text = await _translate(
-                    target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
+                    target_phrase_en, "en-IN", body.target_lang, deadline) or ""
+                if not chat_service.in_script(target_text, body.target_lang):
+                    target_text, target_phrase_en = expected, phrase_en
         else:
             if task in chat_service.NEW_PHRASE_TASKS:
                 difficulty = out.get("difficulty") or wanted
@@ -365,16 +372,24 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 difficulty = out.get("difficulty") or difficulty
             if out["scene"] and (task == "next" or not scene):
                 scene = out["scene"][:200]
-            if chat_service.gives_sentence(task, out, body.target_lang, expected):
+            if chat_service.gives_sentence(task, out):
                 answering = False
             if not answering:
                 sentence = without_brackets(strip_tags(out["corrected"]))
                 if task in ("own", "next", "translate", "correct", "question"):
                     target_phrase_en = out["next_phrase_en"]
-                    if not sentence:  # only the English form came back
-                        sentence = await _translate(
-                            target_phrase_en, "en-IN", body.target_lang, deadline) or target_phrase_en
-                target_text = sentence or expected
+                if not chat_service.in_script(sentence, body.target_lang):  # empty or wrong script
+                    if sentence:  # the words describe the rejected sentence
+                        out["words"] = []
+                    english = out["next_phrase_en"]
+                    sentence = await _translate(
+                        english, "en-IN", body.target_lang, deadline) if english else None
+                if chat_service.in_script(sentence or "", body.target_lang):
+                    target_text = sentence
+                else:  # keep the last sentence; the new one's details do not belong to it
+                    target_text, target_phrase_en = expected, phrase_en
+                    if task not in ("close", "wrong"):
+                        out["words"], out["example"], out["meaning_native"] = [], {}, ""
                 if body.target_lang == "en-IN":
                     target_phrase_en = target_text
 
@@ -400,8 +415,16 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 fallback = phrases.say_again if answering else phrases.try_again
                 narration = fallback(body.native_lang)
 
+    # Also covers an older sentence that was stored in the wrong script.
+    if target_text and not chat_service.in_script(target_text, body.target_lang):
+        target_text = await _translate(
+            target_phrase_en, "en-IN", body.target_lang, deadline) if target_phrase_en else None
+        if not chat_service.in_script(target_text or "", body.target_lang):
+            target_text = ""
+
     pronunciation = await reply_format.sound(
-        target_text, body.target_lang, body.native_lang, deadline) if target_text else ""
+        target_text, body.target_lang, body.native_lang, deadline
+    ) if target_text and not unanswered else ""
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
@@ -420,7 +443,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         narration_text=narration,
         target_text=target_text,
         target_en=target_phrase_en,
-        verdict=verdict,
+        # Stored as an answer, so history and replay skip the old sentence.
+        verdict="question" if unanswered else verdict,
         difficulty=difficulty or wanted,
         confidence=confidence if grade else None,
         practice_extra=json.dumps(
@@ -452,8 +476,9 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         "verdict": verdict,
         "confidence": confidence,
         "narration": narration,
-        "target_phrase_en": target_phrase_en,
-        "target_text": target_text,
+        # The session keeps the current sentence; it is just not sent again.
+        "target_phrase_en": "" if unanswered else target_phrase_en,
+        "target_text": "" if unanswered else target_text,
         "corrected": shown,
         "meaning_native": meaning,
         "explanation": narration,

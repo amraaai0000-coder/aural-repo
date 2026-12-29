@@ -134,7 +134,7 @@ roles:
       3) Round 1 has at least 20 questions and Round 2 has 40. The app counts the score and offers Round 2; never stop or give final feedback earlier.
       If the learner switches language, write questions and options in the new language.
       Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
-      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language, which means the language the question in the same reply is written in, never the language being practiced unless the question itself is written in it. Never put an OPTIONS line when there is nothing to choose.
       Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
   - id: teacher_tutor
     title: Teacher
@@ -275,7 +275,7 @@ roles:
       7) Answer normal questions yourself. Only for a very hard maths or science question you cannot solve, call the ask_glm tool, then explain its answer in the session language.
       If the learner switches language, write questions and options in the new language.
       Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
-      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language, which means the language the question in the same reply is written in, never the language being practiced unless the question itself is written in it. Never put an OPTIONS line when there is nothing to choose.
       Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.
   - id: office_colleague
     title: Office Colleague / Team Meeting
@@ -1407,5 +1407,5 @@ roles:
       3) The app counts the score and offers Round 2.
       If the learner switches language, write questions and options in the new language.
       Options format: whenever you offer choices, do not write them in your spoken text. Put them only on the very last line, exactly like this: OPTIONS: ["first", "second", "third", "fourth", "Other"]
-      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language. Never put an OPTIONS line when there is nothing to choose.
+      The word OPTIONS and the last item "Other" always stay in English; every other option is written in the session language, which means the language the question in the same reply is written in, never the language being practiced unless the question itself is written in it. Never put an OPTIONS line when there is nothing to choose.
       Use only these tags: <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout> and [LAUGH], [CRY], [SIGH], [COUGH]. Never use any other tag.

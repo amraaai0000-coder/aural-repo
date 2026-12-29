@@ -1,6 +1,11 @@
 """Answer buttons travel as a last "OPTIONS: [...]" line of the stored reply."""
+import asyncio
 import json
 import re
+
+from app.services.chat import LANG_NAMES
+from app.services.spoken import script_share
+from app.services.translate import translate_text
 
 _LINE = re.compile(r"\n?[ \t*`]*OPTIONS[ \t*]*:(.*)$", re.DOTALL)
 _OTHER = {"other", "others", "अन्य"}
@@ -59,3 +64,31 @@ def split_options(text: str) -> tuple[str, list[str]]:
     options = [str(i).strip() for i in items if str(i).strip()]
     options = [o for o in options if o.lower() not in _OTHER]
     return spoken, [*options, "Other"] if options else []
+
+
+def _script_of(option: str, lang: str) -> str:
+    """The language whose script holds most letters of option; lang on a tie."""
+    return max([lang, *LANG_NAMES], key=lambda code: script_share(option, code))
+
+
+def _foreign(option: str, lang: str) -> bool:
+    # Acronyms and formulas such as SQL or CO2 are written this way in every language.
+    if option == "Other" or (option.isascii() and not any(c.islower() for c in option)):
+        return False
+    return _script_of(option, lang) != lang
+
+
+async def options_in(options: list[str], lang: str) -> list[str]:
+    """Options with those in another script translated into lang. If that fails
+    only "Other" is left, so a wrong-script choice is never shown."""
+    async def fixed(option: str) -> str:
+        if not _foreign(option, lang):
+            return option
+        return await translate_text(option, _script_of(option, lang), lang)
+
+    try:
+        result = list(await asyncio.gather(*map(fixed, options)))
+    except Exception as exc:
+        print(f"option translation failed: {exc!r}")
+        result = options
+    return ["Other"] if any(_foreign(o, lang) for o in result) else result

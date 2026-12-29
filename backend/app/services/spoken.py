@@ -24,3 +24,26 @@ def script_share(text: str, lang: str) -> float:
     low, high = _SCRIPTS.get(lang[:2], (0, 0x10FFFF))
     letters = [c for c in text or "" if c.isalpha()]
     return sum(low <= ord(c) <= high for c in letters) / len(letters) if letters else 0.0
+
+def lang_of(text: str, threshold: float = 0.5) -> str:
+    """The language the text is written in, from its script. "" when it is not clear."""
+    letters = [c for c in text or "" if c.isalpha()]
+    if not letters:
+        return ""
+    best, best_share = "", 0.0
+    for lang, (low, high) in _SCRIPTS.items():
+        share = sum(low <= ord(c) <= high for c in letters) / len(letters)
+        if share > best_share:
+            best, best_share = lang, share
+    return best if best_share >= threshold else ""
+
+
+_LANG_CODES = {
+    "en": "en-IN", "hi": "hi-IN", "bn": "bn-IN", "gu": "gu-IN", "kn": "kn-IN",
+    "ml": "ml-IN", "mr": "mr-IN", "od": "od-IN", "pa": "pa-IN", "ta": "ta-IN", "te": "te-IN",
+}
+
+
+def lang_code(text: str) -> str:
+    """The app language code of the text's script, or "" when it is not clear."""
+    return _LANG_CODES.get(lang_of(text), "")

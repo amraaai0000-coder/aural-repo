@@ -8,7 +8,7 @@ from app.config import settings
 from app.services import http
 from app.services.clean import strip_tool_calls
 from app.services.learning import LEVEL_GUIDE
-from app.services.spoken import bare, script_share
+from app.services.spoken import bare, script_share, without_brackets
 
 LANG_NAMES = {
     "en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -17,6 +17,7 @@ LANG_NAMES = {
 }
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
+_TAG = re.compile(r"<[^<>]*>|\[[^\[\]]*\]")  # stray emotion or sound tags
 GRAMMAR_DIR = Path(__file__).resolve().parent.parent / "data" / "grammar"
 
 
@@ -41,6 +42,28 @@ async def _chat(
     )
     resp.raise_for_status()
     return strip_tool_calls(_content(resp.json()) or "")
+
+
+async def _gnani_chat(messages: list[dict], timeout: float, max_tokens: int) -> str:
+    """OpenAI style chat call to Gnani, with thinking turned off."""
+    payload = {"model": settings.gnani_model, "messages": messages, "temperature": 0.6,
+               "max_tokens": max_tokens, "reasoning_effort": "none"}
+    resp = await http.client.post(
+        settings.gnani_api_url, json=payload,
+        headers={"X-API-Key-ID": settings.gnani_api_key,
+                 "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                               "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+                 "Accept": "application/json"},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    return strip_tool_calls(_content(resp.json()) or "")
+
+
+def _uses_gnani(pair: str) -> bool:
+    """The one routing decision. Without Gnani settings every pair stays on Sarvam."""
+    configured = settings.gnani_api_key and settings.gnani_api_url and settings.gnani_model
+    return bool(configured) and pair in {p.strip() for p in settings.failed_pairs.split(",")}
 
 
 async def _chat_with_tools(messages: list[dict], tools: list[dict], handlers: dict) -> str:
@@ -95,6 +118,7 @@ def _parse_practice_json(raw: str) -> dict:
         return {k: str(source.get(k) or "").strip() for k in keys}
 
     out = fields(data, ("corrected", "meaning_native", "intro", "next_phrase_en", "scene"))
+    out["asks_how_to_say"] = str(data.get("asks_how_to_say")).strip().lower() == "true"
     words = data.get("words") if isinstance(data.get("words"), list) else []
     out["words"] = [w for w in (fields(w, ("word", "note")) for w in words[:8]) if w["word"]]
     example = data.get("example") if isinstance(data.get("example"), dict) else {}
@@ -135,7 +159,7 @@ Correction rules:
 - NEVER ask "did you mean ...?" or ask them to confirm the meaning. If a meaning seems off, fix it yourself.
 
 Reply with strict JSON only, no markdown, no code fences, no emotion or sound tags:
-{{"corrected": string, "meaning_native": string, "intro": string, "words": [{{"word": string, "note": string}}], "example": {{"present": {{"sentence": string, "note": string}}, "past": {{...}}, "future": {{...}}}}, "next_phrase_en": string, "scene": string, "difficulty": number}}
+{{"corrected": string, "meaning_native": string, "intro": string, "words": [{{"word": string, "note": string}}], "example": {{"present": {{"sentence": string, "note": string}}, "past": {{...}}, "future": {{...}}}}, "next_phrase_en": string, "scene": string, "difficulty": number, "asks_how_to_say": boolean}}
 - corrected: the correct sentence in {target}, in its own script.
 - meaning_native: the plain meaning of corrected, in {native}.
 - intro: in {native}, one or two short sentences unless the task allows more, only when the task asks for it, otherwise "".
@@ -146,7 +170,8 @@ Reply with strict JSON only, no markdown, no code fences, no emotion or sound ta
 - Never write pronunciation, round brackets, "=" or labels such as "Present": the app adds the sounds itself.
 - next_phrase_en: English, only when the task asks for it, otherwise "".
 - scene: the situation in 2 to 4 English words.
-- difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected."""
+- difficulty: 1 (very easy) to 5 (hard), for the sentence you give in corrected.
+- asks_how_to_say: true only when the learner asks how to say something in {target}. false when they ask what something means, ask for an explanation, or anything else."""
 
 _LANGUAGE_RULE = (
     "meaning_native, intro and every note MUST be written in {native}, in {native} "
@@ -159,20 +184,34 @@ _TASKS = {
     "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: first say it is not quite right, then what was wrong and why, and ask them to try again. next_phrase_en is empty.",
     "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: first say it is wrong, then what and why, and ask them to try again. next_phrase_en is empty.",
     "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: if they spoke {target}, first say whether it was right or wrong, and why; if they spoke {native}, leave it empty. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. If they ask how to say something in {target}, corrected is only that sentence in {target}, next_phrase_en is its English meaning, and give meaning_native, words and all three examples for it. Otherwise corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. If they ask how to say something in {target}, asks_how_to_say is true, corrected is only that sentence in {target}, next_phrase_en is its English meaning, and give meaning_native, words and all three examples for it. Otherwise asks_how_to_say is false, corrected and next_phrase_en are empty, words is [] and the example strings are empty. A how-to-say request needs a new sentence, so rule 6 does not apply. Never give current_target, its words or its examples again. To explain current_target, use only intro and leave corrected empty.",
     "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
-    "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected.",
-    "next": "Give the next natural sentence of the same scene, or a first easy sentence. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
+    "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected. They want a new sentence, so rule 6 does not apply. Never give current_target, its words or its examples again.",
+    "next": "The learner asks to start or to go on. Give a new sentence of your own for the same scene, or a first easy sentence. Never translate, repeat or answer the learner's own words. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
 }
 NEW_PHRASE_TASKS = {"next", "correct"}
 CORRECTION_TASKS = {"close", "wrong", "own", "translate"}
 ANSWER_TASKS = {"question", "chat"}  # no grading, no sentence
+ASK_TASKS = {"question", "translate"}  # must never repeat the last sentence
 FEEDBACK_TASKS = {"correct", "close", "wrong", "own"}  # verdict goes above the sentence
+
+
+_INDIC = range(0x0900, 0x0D80)  # the blocks of the ten Indian languages
+
+
+def in_script(text: str, lang: str) -> bool:
+    """Mostly in the script of lang, with no letter of another Indian script:
+    a share alone lets one wrong word through in a longer sentence."""
+    own = lang[:2] != "en"
+    return script_share(text, lang) >= 0.8 and not any(
+        c.isalpha() and ord(c) in _INDIC and not (own and script_share(c, lang))
+        for c in text
+    )
 
 
 def _usable(task: str, data: dict) -> bool:
     if task in ANSWER_TASKS:
-        return bool(data.get("intro"))
+        return bool(data.get("intro")) or gives_sentence(task, data)
     if task == "correct" and not data.get("intro"):
         return False
     if not (data.get("words") or data.get("intro")):
@@ -184,11 +223,74 @@ def _usable(task: str, data: dict) -> bool:
     return True
 
 
-def gives_sentence(task: str, data: dict, target_lang: str, current: str) -> bool:
-    """A question reply that holds a new target-language sentence to show."""
-    sentence = data.get("corrected") or ""
-    return (task == "question" and script_share(sentence, target_lang) >= 0.8
-            and bare(sentence) != bare(current))
+def gives_sentence(task: str, data: dict) -> bool:
+    """A question reply that holds a sentence to show: only when the learner
+    asked how to say something."""
+    return bool(task == "question" and data.get("asks_how_to_say") and data.get("corrected"))
+
+
+PRACTICE_TRIES = 4
+
+
+def _example_problems(data: dict, target_lang: str) -> list[str]:
+    """Why each unusable example would be missing from the reply."""
+    seen = {bare(without_brackets(data["corrected"])): "corrected"}
+    problems = []
+    for tense, item in data["example"].items():
+        sentence = without_brackets(item["sentence"])
+        if not sentence:
+            problems.append(f"the {tense} example is missing")
+        elif not in_script(sentence, target_lang):
+            problems.append(f"the {tense} example {sentence!r} is not fully in the script of the language being learnt")
+        elif bare(sentence) in seen:
+            problems.append(f"the {tense} example {sentence!r} is the same as {seen[bare(sentence)]}")
+        else:
+            seen[bare(sentence)] = f"the {tense} example"
+    return problems
+
+
+def _review(task: str, data: dict, target_lang: str) -> tuple[list[str], tuple]:
+    """(what is wrong with a reply, its rank): the sentence counts before the examples."""
+    if not _usable(task, data):
+        return ["it was not complete JSON with every field the task needs"], ()
+    if task in ANSWER_TASKS and not gives_sentence(task, data):
+        return [], (True, 3)
+    sentence_ok = in_script(without_brackets(data["corrected"]), target_lang)
+    problems = _example_problems(data, target_lang)
+    rank = (sentence_ok, 3 - len(problems))
+    if not sentence_ok:
+        problems.insert(0, f"corrected {data['corrected']!r} is not fully in the script of the language being learnt")
+    return problems, rank
+
+
+async def _ask_coach(
+    provider: str, messages: list[dict], pair: str, deadline: float | None
+) -> dict | None:
+    """One coach call, parsed. {} if it failed, None if there is no time left."""
+    limit = settings.coach_timeout
+    if deadline is not None:
+        limit = min(limit, deadline - time.monotonic())
+    if limit < 1:
+        return None
+    call = _gnani_chat if provider == "gnani" else _chat
+    print(f"coach provider={provider} pair={pair}")
+    try:
+        raw = await asyncio.wait_for(
+            call(messages, timeout=limit, max_tokens=settings.practice_max_tokens), limit
+        )
+    except Exception as exc:
+        if provider != "gnani":  # Gnani logs hold only the provider and pair
+            print(f"coach call failed: {exc!r}")
+        return {}
+    return _parse_practice_json(raw)
+
+def repeats_sentence(task: str, data: dict, current: str) -> bool:
+    """The coach handed back the sentence already on screen. Works for any script."""
+    def plain(text: str) -> str:
+        return bare(without_brackets(_TAG.sub("", text or "")))
+
+    sentence = plain(data.get("corrected"))
+    return task in ASK_TASKS and bool(sentence) and sentence == plain(current)
 
 
 def _three_examples(data: dict) -> bool:
@@ -213,8 +315,8 @@ async def generate_practice_turn(
     deadline: float | None = None,
 ) -> dict | None:
     """One coach reply. The caller decides whether the sentence repeats or changes.
-    Retries once on a failed or malformed reply or repeated examples, within the
-    deadline. Returns None if no reply was usable."""
+    Asks again, up to PRACTICE_TRIES times in all, on a failed or malformed reply,
+    a sentence in the wrong script or unusable examples, within the deadline. Returns None if no reply was usable."""
     native = LANG_NAMES.get(native_lang, native_lang)
     target = LANG_NAMES.get(target_lang, target_lang)
     system = PRACTICE_SYSTEM.format(native=native, target=target)
@@ -241,38 +343,46 @@ async def generate_practice_turn(
         *(history or []),
         {"role": "user", "content": prompt},
     ]
-    best = None
-    for _ in range(2):
+    pair = f"{native_lang}->{target_lang}"
+    gnani = _uses_gnani(pair)
+    best, best_rank = None, ()
+    for attempt in range(1, PRACTICE_TRIES + 1):
         if best and deadline is not None and deadline - time.monotonic() < settings.practice_retry_min:
             break
-        limit = settings.coach_timeout
-        if deadline is not None:
-            limit = min(limit, deadline - time.monotonic())
-        if limit < 1:
-            break
-        try:
-            raw = await asyncio.wait_for(
-                _chat(messages, timeout=limit, max_tokens=settings.practice_max_tokens), limit
-            )
-        except Exception as exc:
-            print(f"coach call failed: {exc!r}")
-            continue
-        data = _parse_practice_json(raw)
-        if _usable(task, data):
-            if (task in ANSWER_TASKS and not gives_sentence(task, data, target_lang, current_target)) \
-                    or _three_examples(data):
-                return data
-            best = data
-            messages[-1] = {"role": "user", "content": (
-                f"{prompt} Give three example sentences that differ from each other "
-                f"and from corrected. {language_rule}")}
+        if gnani:
+            data = await _ask_coach("gnani", messages, pair, deadline)
+            if data is None:
+                break
+            # A failed call or unusable reply moves the rest of this turn to Sarvam.
+            gnani = _usable(task, data)
+        if not gnani:
+            data = await _ask_coach("sarvam", messages, pair, deadline)
+            if data is None:
+                break
+        problems, rank = _review(task, data, target_lang)
+        repeated = repeats_sentence(task, data, current_target)
+        if repeated:
+            problems.insert(0, "the reply repeated current_target")
+        if not problems:
+            return data
+        if not repeated and rank > best_rank:  # an old sentence is never kept
+            best, best_rank = data, rank
+        # No learner text in the log: only what helps to tell why replies are rejected.
+        print(f"coach reply rejected: task={task} pair={native_lang}->{target_lang} try={attempt} "
+              f"chars={len(json.dumps(data, ensure_ascii=False))} rank={rank}")
+        messages[-1] = {"role": "user", "content": (
+            f"{prompt} Your last reply was rejected: {'; '.join(problems)}. Fix this and send "
+            f"the whole JSON again, with three {target} examples that differ from each other "
+            f"and from corrected. {language_rule}")}
     return best
 
 
 ROLEPLAY_STYLE = (
     "Stay in character. The learner speaks {native} and is practicing {target}. "
-    "Reply ONLY in {session}. If the learner asks to change language, reply in the language "
-    "they ask for. Write every language in its own script. Correct mistakes only in {target}: if the learner's last "
+    "Reply ONLY in {session}. The learner's last message was in that language; if they "
+    "write in another language, reply in that one. "
+    "Write every language in its own script. Every choice on an OPTIONS line "
+    "is in the same language as your question, never in {target} unless the question is in {target}. Correct mistakes only in {target}: if the learner's last "
     "message was in {target} and has a mistake, start with one line giving the natural "
     "{target} version, then continue the scene. If the message was not in {target}, "
     "do not translate or repeat it; just continue. Keep it short and simple. "
@@ -284,7 +394,8 @@ ROLEPLAY_STYLE = (
 QUIZ_STYLE = (
     "Quiz and interview reply format. Write every quiz or interview question after the marker "
     "QUESTION: with no number (the app numbers it) and no answer choices in its text, then the "
-    "OPTIONS line. When the learner has just answered a question, start with the marker FEEDBACK: "
+    "OPTIONS line. Every choice on it except Other MUST be in {session}, the same language and script "
+    "as the question text, not the language being practiced unless that is {session}. When the learner has just answered a question, start with the marker FEEDBACK: "
     "and one or two short sentences in {session} saying whether the answer is right, naming the "
     "correct option if it is wrong; then QUESTION: with the next question. FEEDBACK always comes "
     "before QUESTION and never contains the next question. Every time you judge an answer you "

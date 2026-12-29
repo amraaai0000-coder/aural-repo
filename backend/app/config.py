@@ -31,6 +31,20 @@ class Settings(BaseSettings):
     prism_model: str = "sarvam-prism"
     llm_base_url: str = "https://api.sarvam.ai/v1"
     llm_model: str = "sarvam-105b-conversations"
+    # Practice coach routing: these native->target pairs (comma separated) use
+    # Gnani, every other pair uses llm_model. Override with FAILED_PAIRS.
+    failed_pairs: str = (
+        "hi-IN->bn-IN,bn-IN->od-IN,gu-IN->bn-IN,gu-IN->kn-IN,"
+        "gu-IN->ml-IN,gu-IN->ta-IN,gu-IN->te-IN,kn-IN->ml-IN,"
+        "kn-IN->mr-IN,kn-IN->ta-IN,ml-IN->hi-IN,ml-IN->bn-IN,"
+        "mr-IN->pa-IN,od-IN->bn-IN,od-IN->ml-IN,od-IN->mr-IN,"
+        "od-IN->pa-IN,od-IN->te-IN,pa-IN->en-IN,pa-IN->hi-IN,"
+        "pa-IN->gu-IN,pa-IN->ml-IN,pa-IN->od-IN,pa-IN->ta-IN,"
+        "ta-IN->hi-IN,ta-IN->kn-IN,ta-IN->te-IN,te-IN->en-IN"
+    )
+    gnani_api_key: str = ""
+    gnani_api_url: str = ""
+    gnani_model: str = ""
     transliterate_url: str = "https://api.sarvam.ai/transliterate"
     translate_url: str = "https://api.sarvam.ai/translate"
     translate_model: str = "sarvam-translate:v1"

@@ -21,6 +21,7 @@ from app.services import chat as chat_service
 from app.services import glm, learning, quiz as quiz_service, research as research_service
 from app.services.clean import strip_tool_calls
 from app.services.options import (
+    options_in,
     plain_question,
     question_number,
     split_options,
@@ -30,7 +31,7 @@ from app.services.options import (
 from app.services import phrases
 from app.services import prism as prism_service
 from app.services import tts as tts_service
-from app.services.spoken import script_share
+from app.services.spoken import lang_code, script_share
 
 router = APIRouter(prefix="/api/roleplay", tags=["roleplay"])
 
@@ -360,7 +361,7 @@ async def roleplay_turn(
             f'(You asked which language to talk in. The learner answered: "{body.user_text}". '
             f"Reply in that language and {then}.)"
         )
-    reply_lang = session_lang or ("" if choosing else target)
+    reply_lang = lang_code(body.user_text) or session_lang or ("" if choosing else target)
     stored = session.research if session else None
     research = stored
     if recruiter and session and not choosing:
@@ -429,6 +430,11 @@ async def roleplay_turn(
     result = None
     if quiz:
         reply_text, result = quiz_service.take_result(reply_text)
+
+    if not asking_company:  # the company types are the app's own fixed list
+        spoken, options = split_options(reply_text)
+        if options:
+            reply_text = with_options(spoken, await options_in(options, reply_lang))
 
     if session is not None:
         db.refresh(session)

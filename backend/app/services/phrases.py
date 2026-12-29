@@ -60,6 +60,22 @@ _LEADS = {
 }
 
 
+# Shown when a question or translate request got no new reply.
+_NO_ANSWER = {
+    "en-IN": "I could not get a new answer for that. Please ask again.",
+    "hi-IN": "इसका नया जवाब नहीं बन पाया। कृपया फिर से पूछिए।",
+    "bn-IN": "এর নতুন উত্তর তৈরি করা গেল না। অনুগ্রহ করে আবার জিজ্ঞেস করুন।",
+    "gu-IN": "આનો નવો જવાબ બની શક્યો નહીં. કૃપા કરીને ફરીથી પૂછો.",
+    "kn-IN": "ಇದಕ್ಕೆ ಹೊಸ ಉತ್ತರ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕೇಳಿ.",
+    "ml-IN": "ഇതിന് പുതിയ ഉത്തരം തയ്യാറാക്കാനായില്ല. ദയവായി വീണ്ടും ചോദിക്കൂ.",
+    "mr-IN": "याचे नवीन उत्तर तयार झाले नाही. कृपया पुन्हा विचारा.",
+    "od-IN": "ଏହାର ନୂଆ ଉତ୍ତର ତିଆରି ହୋଇପାରିଲା ନାହିଁ। ଦୟାକରି ପୁଣି ପଚାରନ୍ତୁ।",
+    "pa-IN": "ਇਸ ਦਾ ਨਵਾਂ ਜਵਾਬ ਨਹੀਂ ਬਣ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਪੁੱਛੋ।",
+    "ta-IN": "இதற்குப் புதிய பதிலை உருவாக்க முடியவில்லை. தயவுசெய்து மீண்டும் கேளுங்கள்.",
+    "te-IN": "దీనికి కొత్త జవాబు తయారు కాలేదు. దయచేసి మళ్ళీ అడగండి.",
+}
+
+
 FALLBACK_PHRASES = (
     "Nice to meet you.", "Can you help me, please?", "I would like some water.",
     "Thank you very much.", "Where is the bus stop?", "How are you today?",
@@ -84,6 +100,10 @@ def say_again(native: str) -> str:
 
 def try_again(native: str) -> str:
     return _text(native)[2]
+
+
+def no_answer(native: str) -> str:
+    return _NO_ANSWER.get(native, _NO_ANSWER["en-IN"])
 
 
 def carry_on(native: str) -> str:
