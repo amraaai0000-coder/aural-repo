@@ -2,7 +2,7 @@
 
 Aural is a voice-first app for learning Indian languages by speaking. You say a
 phrase, it tells you what was right and what was off, and then you keep talking
-with a roleplay character. English and 11 Indian languages, 110 language pairs.
+with a roleplay character. 10 Indian languages and English (`en-IN`), 110 language pairs.
 
 Built for the Sarvam Year-End Hackathon (Beta Testers track), on Sarvam models.
 
