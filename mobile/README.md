@@ -36,16 +36,16 @@ Signed out, the app is always in the dark theme.
 
 ## Notes
 
-- End of speech is 250 ms of silence (`AppConfig.silenceEndMs`). Test on a real
+- End of speech is 500 ms of silence (`AppConfig.silenceEndMs`). Test on a real
   phone; people often pause longer than that inside a sentence.
 - Tap the orb while it is speaking to interrupt. The mic is closed during
   playback to avoid hearing itself.
-- Progress shows sessions and turns. The mockup's accuracy card needs a backend
-  field that the contract does not list.
-- The logout button is solid; the mockup shows an outline.
+- Progress shows sessions and turns. The accuracy card needs a backend
+  field the API does not return yet.
+- The logout button is solid.
 - `core/api_client.dart` does the job of `api_service.dart`.
 - `READ_MEDIA_IMAGES` is declared for the gallery picker. The Android photo
   picker does not need it and Play review may question it.
-- Changed from the uploaded code: `core/api_client.dart` (patch, delete, byte
+- Changed from the first version: `core/api_client.dart` (patch, delete, byte
   stream, form fields), `core/constants.dart` (Odia added),
   `services/roleplay_service.dart` (rewritten for `/api/roleplay/*`).

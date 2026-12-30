@@ -88,4 +88,4 @@ Signed out, the app is always in the dark theme.
 - The Upgrade Plan and Watch Ad cards are UI only for now. The backend has no
   payment or limit code yet.
 - The progress screen shows sessions and turns; the accuracy card needs a
-  backend field that the contract does not list.
+  backend field the API does not return yet.
