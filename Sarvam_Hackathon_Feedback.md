@@ -106,6 +106,7 @@ Of these, 11 were not in job 2's list (bn-IN to od-IN, gu-IN to ta-IN, gu-IN to 
 2. **Wrong script.** 23 cases in job 2 where the sentence came in a different script than the target language (Kannada target, Gujarati text; Malayalam target, Kannada text). Gone in job 3 after the code check, but the model still produced them.
 3. **A new sentence on a meaning question.** The model sets its own `asks_how_to_say` flag to true when the learner asks "what does this sentence mean?" — 12 cases in job 3.
 4. **Explanation in the wrong script.** 1 case (bn-IN to od-IN): the explanation came in Odia instead of Bengali.
+5. **A tag in the wrong form.** In roleplay the model sometimes writes `>happy<` or `<less than happy>` instead of `<happy>` — it happened several times in one Teacher session. Bulbul does not error and does not act it, so the reply comes out flat.
 
 Everything else held up: intent (Sarvam Prism 660/660), Translate (used to fix wrong-script sentences, no failures), the sentence in the target language.
 
