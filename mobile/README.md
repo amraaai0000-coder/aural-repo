@@ -42,11 +42,10 @@ Signed out, the app is always in the dark theme.
   playback to avoid hearing itself.
 - Progress shows sessions and turns. The mockup's accuracy card needs a backend
   field that the contract does not list.
-- The logout button is solid, as the prompt says (the mockup shows an outline).
+- The logout button is solid; the mockup shows an outline.
 - `core/api_client.dart` does the job of `api_service.dart`.
-- `READ_MEDIA_IMAGES` is declared because the prompt asks for gallery
-  permission. The Android photo picker does not need it and Play review may
-  question it.
+- `READ_MEDIA_IMAGES` is declared for the gallery picker. The Android photo
+  picker does not need it and Play review may question it.
 - Changed from the uploaded code: `core/api_client.dart` (patch, delete, byte
   stream, form fields), `core/constants.dart` (Odia added),
   `services/roleplay_service.dart` (rewritten for `/api/roleplay/*`).
