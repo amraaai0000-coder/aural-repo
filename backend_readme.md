@@ -57,6 +57,7 @@ to Bulbul and are stripped from the text shown on screen.
 | GET | `/api/roleplay/roles` | The roleplay characters |
 | POST | `/api/roleplay/start` | Start a roleplay session |
 | POST | `/api/roleplay/turn` | One roleplay turn |
+| POST | `/api/roleplay/tts` | Text to speech for roleplay |
 | POST | `/api/roleplay/end` | End the session |
 | GET | `/api/history/sessions` | Past sessions |
 | GET, PATCH, DELETE | `/api/history/sessions/{id}` | Read, rename, delete |

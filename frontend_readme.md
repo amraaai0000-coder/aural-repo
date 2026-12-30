@@ -32,8 +32,7 @@ needs to be running.
 
 - Recording is 16 kHz mono 16-bit PCM.
 - End of speech is 500 ms of silence (`AppConfig.silenceEndMs`). On a real
-  phone people pause longer than that inside a sentence, so 250 ms cut turns
-  short.
+  phone people pause longer than that inside a sentence, so it was raised from 250 ms.
 - Live speech to text streams over a WebSocket to the relay in
   `AppConfig.wsBaseUrl`. The relay is the only part that is not on Lambda.
 - Silero VAD runs on device (`assets/models/silero_vad.onnx`).
