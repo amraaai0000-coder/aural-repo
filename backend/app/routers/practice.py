@@ -184,24 +184,53 @@ async def _checked(out: dict, coach_args: dict, deadline: float) -> dict:
     return second if _similarity(back, second["meaning_native"]) >= score else out
 
 
+# What to say next, by (question the app asked, learner's answer). "give" is not
+# here: it asks the coach for a sentence.
+_SETUP_REPLY = {
+    ("help_offer", "yes"): "rules", ("help_offer", "no"): "ask_start",
+    ("rules", "understood"): "ask_start", ("rules", "again"): "rules",
+    ("ask_start", "self"): "say_yours", ("ask_start", "try"): "try_target",
+}
+
+
 async def _understand(
-    expected: str, phrase_en: str, said: str, native_lang: str, target_lang: str, deadline: float
+    expected: str, phrase_en: str, said: str, native_lang: str, target_lang: str, deadline: float,
+    said_as: str = "", step: str = "",
 ) -> tuple[str, str | None, float]:
-    """(intent, grade, probability). Grade is set only for an attempt."""
+    """(intent, grade, probability). Grade is set only for an attempt.
+
+    said_as is the current sentence's sound in the learner's script, which is
+    how speech-to-text often writes it. step is the setup question last asked."""
     if not _norm(said):
         return "unclear", None, 0.0
-    exact = [expected] + ([phrase_en] if target_lang == "en-IN" else [])
+    exact = [expected, said_as] + ([phrase_en] if target_lang == "en-IN" else [])
     if any(e and _norm(e) == _norm(said) for e in exact):
         return "attempt", "correct", 1.0
+    current_words = {_norm(w) for w in f"{expected} {said_as}".split()}
+    if phrases.is_greeting(said) and not {_norm(w) for w in said.split()} <= current_words:
+        return "greet", None, 1.0  # no model call needed
     try:
         result = await asyncio.wait_for(
             prism_service.classify(
-                expected, said, chat_service.LANG_NAMES.get(target_lang, target_lang)),
+                expected, said, chat_service.LANG_NAMES.get(target_lang, target_lang),
+                step=step if step in prism_service.STEPS else "",
+                offered_next=step == "offer_next"),
             min(settings.prism_timeout, deadline - time.monotonic()),
         )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"prism grading failed: {exc}")
     intent, probability = result["intent"], result["intent_p"]
+    reply = result.get("step")
+    if (step, reply) in _SETUP_REPLY or (step == "ask_start" and reply == "give"):
+        if result.get("step_p", 0.0) >= settings.prism_threshold:
+            return f"step:{reply}", None, result["step_p"]
+    if intent in ("greet", "help"):
+        if expected and max(_similarity(said, expected), _similarity(said, said_as)) >= 0.5:
+            intent = "attempt"  # they are saying the current sentence
+        elif expected and result["form"] == "right" and result["form_p"] >= settings.prism_threshold:
+            return "own_right", None, probability
+        else:  # a fixed, harmless reply needs less certainty than a grade
+            return (intent if probability >= 0.4 else "chat"), None, probability
     if intent is None or probability < settings.prism_threshold:
         # There are words, so the learner spoke; only an empty transcript is unclear.
         # When unsure, answer talk rather than grade it, unless it is correct target language.
@@ -284,9 +313,18 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     expected = (last.target_text or phrase_en) if last else ""
     said = body.user_text.strip()
 
+    extra = json.loads(last.practice_extra or "{}") if last else {}
+    said_as, step = extra.get("pronunciation", ""), extra.get("step", "")
     intent, grade, confidence = await _understand(
-        expected, phrase_en, said, body.native_lang, body.target_lang, deadline
+        expected, phrase_en, said, body.native_lang, body.target_lang, deadline, said_as, step
     )
+    setup = ""  # key of a fixed setup reply: no coach call for these
+    if intent == "step:give":
+        intent = "next"
+    elif intent.startswith("step:"):
+        setup, intent = _SETUP_REPLY[step, intent[5:]], "chat"
+    elif intent in ("greet", "help"):
+        setup, intent = ("hello" if intent == "greet" else "help_offer"), "chat"
     # A right sentence of their own moves on like a correct attempt, but scores no points.
     own_right = intent == "own_right"
     if own_right:
@@ -316,9 +354,16 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
     feedback = ""
     answering = task in chat_service.ANSWER_TASKS  # no new sentence to show
     unanswered = False  # question or translate with nothing new to show
+    sounded: tuple[str, str] | None = None  # (sentence, its sound)
     if task is None:
         narration = phrases.say_again(body.native_lang)
+        next_step = step  # noise does not lose the question asked
+    elif setup:
+        narration = phrases.setup(body.native_lang, setup)
+        answering = unanswered = True
+        next_step = setup if setup in prism_service.STEPS else ""
     else:
+        next_step = ""
         history = []
         for m in reversed(messages):
             if m.sender == "user":
@@ -342,8 +387,11 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
             used=used,
             deadline=deadline,
         )
+        if task == "question" and last:
+            coach_args["last_message"] = "\n".join(t for t in (
+                extra.get("feedback", ""), last.narration_text or "", *extra.get("lines", [])) if t)
         out = await chat_service.generate_practice_turn(**coach_args)
-        if out is not None and task in chat_service.CORRECTION_TASKS:
+        if out is not None and task in chat_service.CORRECTION_TASKS | {"correct"}:
             out = await _checked(out, coach_args, deadline)
 
         if out is None:
@@ -400,10 +448,16 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                               for t, item in out["example"].items()}
             if answering:
                 out["words"], out["example"] = [], {}
-            built = await reply_format.build(
-                out, "" if answering else target_text,
-                body.native_lang, body.target_lang, deadline,
-                said=f"{said} {expected}" if answering else said)
+            if answering:
+                next_step = "offer_next" if task == "question" and expected else ""
+            # The reply's texts and the sentence's sound are fetched together.
+            built, heard = await asyncio.gather(
+                reply_format.build(
+                    out, "" if answering else target_text,
+                    body.native_lang, body.target_lang, deadline,
+                    said=f"{said} {expected}" if answering else said),
+                reply_format.sound(target_text or "", body.target_lang, body.native_lang, deadline))
+            sounded = (target_text, heard)
             meaning, spoken = built["meaning"], built["spoken"]
             example = built["example"]
             narration = built["explanation"]
@@ -411,7 +465,9 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
                 feedback = built["intro"]
             else:
                 narration = " ".join(t for t in (built["intro"], narration) if t)
-            if not (feedback or narration):
+            # A new sentence with its examples needs no "please try again".
+            if not (feedback or narration) and (
+                    answering or not target_text or task in ("close", "wrong", "correct")):
                 fallback = phrases.say_again if answering else phrases.try_again
                 narration = fallback(body.native_lang)
 
@@ -422,9 +478,13 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         if not chat_service.in_script(target_text or "", body.target_lang):
             target_text = ""
 
-    pronunciation = await reply_format.sound(
-        target_text, body.target_lang, body.native_lang, deadline
-    ) if target_text and not unanswered else ""
+    if not target_text or unanswered:
+        pronunciation = ""
+    elif sounded and sounded[0] == target_text:
+        pronunciation = sounded[1]
+    else:
+        pronunciation = await reply_format.sound(
+            target_text, body.target_lang, body.native_lang, deadline)
 
     if session is None:
         session = _get_or_create_session(db, None, user_id, body.native_lang, body.target_lang)
@@ -448,7 +508,8 @@ async def _run_turn(body: PracticeTurnRequest, user_id: str, db: Session) -> dic
         difficulty=difficulty or wanted,
         confidence=confidence if grade else None,
         practice_extra=json.dumps(
-            {"pronunciation": pronunciation, "feedback": feedback, "spoken": spoken,
+            {"pronunciation": pronunciation or (said_as if unanswered else ""),
+             "step": next_step, "feedback": feedback, "spoken": spoken,
              "lines": [v for v in example.values() if v]}, ensure_ascii=False),
     )
     db.add(reply)

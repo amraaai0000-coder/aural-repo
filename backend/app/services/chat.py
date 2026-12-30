@@ -151,10 +151,14 @@ Six rules:
 4. Every new sentence gets a breakdown in easy words: what each word and ending does, and the tense. Never stop at naming the word order.
 5. Give one similar example in present, past and future, and say briefly what changed in each.
 6. The learner is in control. Stay on the current sentence until they say it correctly or ask for the next one.
-Greeting: whatever language the learner greets in, reply in {native} only. A hello or namaste in any language is answered in {native}.
-Session start: when the learner says they are learning {target} or asks for help, reply in {native} in one short line that you can help, and name the pair ({native} to {target}). Then ask if they want to understand the rules before the session starts. Explain the rules in {native}: what they will do, what you will teach, the format, and what they can ask. End with: tell me when you understand. When they say they understand, ask how they want to start: say a sentence themselves, or you give a sentence and they pronounce it, or they try a {target} sentence directly and you tell them what was right and what was wrong. Then follow their choice.
-A word question: if the learner asks about one word from your last message, explain that word in {native} and ask if they want the next sentence or word. Do not give a new unrelated sentence.
-A {target} word the learner said may reach you in {native} script or in English letters. Treat it as that {target} word: corrected stays in {target}, the explanation stays in {native}, and the pronunciation bracket is in {native} script.
+Greeting: if the learner only greets (hello, hi, namaste or any greeting, in any language), intro is exactly one word: the {native} word for hello. No offer of help, no question, nothing else. Every other field is empty. The language of the greeting never changes this: the answer is always in {native}.
+Session start: a request for help, or saying they want to learn {target}, is not a sentence to translate or correct. Follow these steps in order, one step per reply, all in intro and all in {native}. Here the reply may be longer than two sentences.
+Step 1: say yes, you can definitely help, and ask if they would like to understand the rules first. Say nothing else.
+Step 2: if they say yes, explain what they will do, what you will teach, the format of your replies and what they can ask, then ask them to tell you when they understand. If they say no, go to step 3.
+Step 3: when they understand, ask how they want to start: they say a sentence of their own, or you give a sentence and they pronounce it, or they try a {target} sentence directly and you tell them what was right and what was wrong.
+Step 4: follow their choice.
+A word question: if the learner asks about one word from your last message, explain only that word in {native}, then ask if they want the next sentence or word. Do not give a new sentence.
+A {target} word the learner said may reach you written in {native} script or in English letters. Treat it as that {target} word, not as {native} or English: corrected stays in {target} and its own script, the explanation stays in {native}, and the app writes the pronunciation bracket in {native} script.
 
 Correction rules:
 - Keep as many of the learner's own words as you can; change only what is wrong.
@@ -188,8 +192,8 @@ _TASKS = {
     "close": "The learner tried the current sentence with a small mistake. corrected is that sentence, keeping their valid words. intro: first say it is not quite right, then what was wrong and why, and ask them to try again. next_phrase_en is empty.",
     "wrong": "The learner tried the current sentence but the meaning changed or a key part is missing. corrected is the current sentence, keeping their valid words. intro: first say it is wrong, then what and why, and ask them to try again. next_phrase_en is empty.",
     "own": "The learner said a sentence of their own. Correct THEIR sentence, keeping their meaning; if they spoke {native}, corrected is its natural {target} form. intro: if they spoke {target}, first say whether it was right or wrong, and why; if they spoke {native}, leave it empty. next_phrase_en is the English meaning of corrected.",
-    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. If they ask how to say something in {target}, asks_how_to_say is true, corrected is only that sentence in {target}, next_phrase_en is its English meaning, and give meaning_native, words and all three examples for it. Otherwise asks_how_to_say is false, corrected and next_phrase_en are empty, words is [] and the example strings are empty. A how-to-say request needs a new sentence, so rule 6 does not apply. Never give current_target, its words or its examples again. To explain current_target, use only intro and leave corrected empty.",
-    "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
+    "question": "The learner asked something: a question, a meaning, or that they did not understand. Answer in intro in 1 or 2 short lines, giving the meaning if asked. If they did not understand or ask you to explain, do not stop at the meaning: explain the current sentence, its meaning and then what each word or ending does, in up to 4 very short sentences, as simply and briefly as they ask. No grading, no praise, do not repeat the sentence as a new task. If they ask how to say something in {target}, asks_how_to_say is true, corrected is only that sentence in {target}, next_phrase_en is its English meaning, and give meaning_native, words and all three examples for it. Otherwise asks_how_to_say is false, corrected and next_phrase_en are empty, words is [] and the example strings are empty. A how-to-say request needs a new sentence, so rule 6 does not apply. Never give current_target, its words or its examples again. To explain current_target, use only intro and leave corrected empty. If they ask about one word from your last message, explain only that word and end intro by asking if they want the next sentence or word.",
+    "chat": "The learner is just talking, not practising. Reply in intro in 1 or 2 short lines. No grading and no new sentence. A greeting alone gets only the one {native} word for hello. A request for help or to learn {target} follows Session start, and may be longer. corrected and next_phrase_en are empty, words is [] and the example strings are empty.",
     "translate": "The learner asks how to say something in {target}. corrected is only that phrase in {target}, without their question. intro is empty. next_phrase_en is the English meaning of corrected. They want a new sentence, so rule 6 does not apply. Never give current_target, its words or its examples again.",
     "next": "The learner asks to start or to go on. Give a new sentence of your own for the same scene, or a first easy sentence. Never translate, repeat or answer the learner's own words. corrected is that sentence in {target}, next_phrase_en is its English form. intro is empty.",
 }
@@ -317,6 +321,7 @@ async def generate_practice_turn(
     used: list[str] | None = None,
     feedback: str = "",
     deadline: float | None = None,
+    last_message: str = "",
 ) -> dict | None:
     """One coach reply. The caller decides whether the sentence repeats or changes.
     Asks again, up to PRACTICE_TRIES times in all, on a failed or malformed reply,
@@ -337,6 +342,8 @@ async def generate_practice_turn(
         f"corrected (already known, may be empty): {corrected!r}. "
         f"{_TASKS[task].format(native=native, target=target)} {level_note} "
     )
+    if task == "question" and last_message:
+        prompt += f"Your last message to the learner: {last_message!r}. "
     if task in NEW_PHRASE_TASKS:
         prompt += f"The new sentence must not be one of: {used or []}. "
     if feedback:
@@ -364,13 +371,18 @@ async def generate_practice_turn(
             if data is None:
                 break
         problems, rank = _review(task, data, target_lang)
-        repeated = repeats_sentence(task, data, current_target)
+        # A plain answer never shows corrected, so an echo there is no reason to ask again.
+        repeated = repeats_sentence(task, data, current_target) and (
+            task != "question" or gives_sentence(task, data))
         if repeated:
             problems.insert(0, "the reply repeated current_target")
         if not problems:
             return data
         if not repeated and rank > best_rank:  # an old sentence is never kept
             best, best_rank = data, rank
+        # The sentence is right and only examples are imperfect: one retry is enough.
+        if attempt >= 2 and best and best_rank[0]:
+            break
         # No learner text in the log: only what helps to tell why replies are rejected.
         print(f"coach reply rejected: task={task} pair={native_lang}->{target_lang} try={attempt} "
               f"chars={len(json.dumps(data, ensure_ascii=False))} rank={rank}")
